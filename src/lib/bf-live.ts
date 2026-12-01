@@ -1,7 +1,22 @@
 import type { UserPermission } from "@/hooks/useUserPermissions";
 
 export const BF_REFRESH_INTERVAL = 20_000;
-export const BF_EVENT_END = "2026-12-01T23:59:59-05:00";
+export const VV_NORMAL_REFRESH_INTERVAL = 60_000;
+export type VvMode = "evento" | "normal";
+export type VvEventConfig = { id: number; nombre: string; inicio: string; fin: string; meta: number | null; hito_celebracion: number; sonido: boolean };
+/** Event mode refreshes every 20 s, normal mode every 60 s. */
+export function vvRefreshInterval(modo: VvMode | undefined) { return modo === "evento" ? BF_REFRESH_INTERVAL : VV_NORMAL_REFRESH_INTERVAL; }
+export function vvMilestoneKey(eventId: number | string) { return `vv_hito_${eventId}`; }
+/** Sound plays only when the event allows it and the user turned the speaker on. */
+export function vvSoundEnabled(modo: VvMode | undefined, config: VvEventConfig | null | undefined, userUnmuted: boolean) {
+  return modo === "evento" && Boolean(config?.sonido) && userUnmuted;
+}
+/** Event progress against its goal; null when the event has no goal. */
+export function vvEventGoalPct(venta: number, meta: number | null | undefined) {
+  const m = Number(meta) || 0;
+  if (meta === null || meta === undefined || m <= 0) return null;
+  return Math.max(0, (Number(venta) || 0) / m * 100);
+}
 export type LiveOrder = { hora: string; venta: number; canal: string };
 export type BfBudgetAmount = { vendido: number; presupuesto: number; falta: number; pct: number };
 export type BfBudgetGroup = BfBudgetAmount & { grupo: "Tiendas" | "Ecommerce"; detalle: (BfBudgetAmount & { nombre: string })[] };
@@ -31,12 +46,18 @@ export interface BfLiveData {
   top_productos: { producto: string; unidades: number; venta: number; imagen: string | null }[];
   top_categorias: { categoria: string; unidades: number; venta: number }[];
   tiendas_actualizadas_hasta: string | null;
+  modo?: VvMode;
+  evento_config?: VvEventConfig | null;
 }
 
-export function canViewBfLive(permissions: UserPermission[] = [], isAdmin = false) {
-  return isAdmin || permissions.some(p => p.granted && p.action_key === "view" && (
-    p.module_key === "dashboards.resumen_ejecutivo" || p.module_key === "dashboards.resumen" ||
-    p.module_key === "comercial" || p.module_key.startsWith("comercial.")
+export function canViewVentasVivo(permissions: UserPermission[] = [], isAdmin = false) {
+  return isAdmin || permissions.some(p => p.granted && p.module_key === "dashboards.ventas_vivo" && p.action_key === "view");
+}
+
+export function canConfigureVentasVivo(permissions: UserPermission[] = [], isAdmin = false) {
+  return isAdmin || permissions.some(p => p.granted && (
+    (p.module_key === "dashboards.ventas_vivo" && p.action_key === "configurar") ||
+    (p.module_key === "ecommerce.precios" && p.action_key === "edit")
   ));
 }
 
@@ -90,15 +111,15 @@ export function productThumbnail(image: string) {
 }
 export const BF_MILESTONE = 100_000_000;
 export const BF_MILESTONE_KEY = "bf_ultimo_hito";
-export function salesMilestone(total: number) { return Math.max(0, Math.floor((Number(total) || 0) / BF_MILESTONE)); }
+export function salesMilestone(total: number, step = BF_MILESTONE) { const st = Number(step) > 0 ? Number(step) : BF_MILESTONE; return Math.max(0, Math.floor((Number(total) || 0) / st)); }
 /** Decide whether to celebrate: first load (no saved value) stores without celebrating; jumps celebrate once with the highest milestone. */
-export function milestoneStep(saved: number | null, total: number): { save: number | null; celebrate: number | null } {
-  const current = salesMilestone(total);
+export function milestoneStep(saved: number | null, total: number, step = BF_MILESTONE): { save: number | null; celebrate: number | null } {
+  const current = salesMilestone(total, step);
   if (saved === null) return { save: current, celebrate: null };
   if (current > saved) return { save: current, celebrate: current };
   return { save: null, celebrate: null };
 }
-export function milestoneLabel(hito: number) { return `¡$${(hito * 100).toLocaleString("es-CO")} MILLONES!`; }
+export function milestoneLabel(hito: number, step = BF_MILESTONE) { const st = Number(step) > 0 ? Number(step) : BF_MILESTONE; return `¡$${(hito * st / 1_000_000).toLocaleString("es-CO", { maximumFractionDigits: 1 })} MILLONES!`; }
 
 /** Total sold today across physical stores and online. */
 export function todayTotal(hoy: BfToday) {
@@ -155,4 +176,16 @@ export function bogotaDayLabel(now: number) {
   const parts = new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", month: "short" }).formatToParts(now);
   const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
   return `${part("weekday")} ${part("day")} ${part("month")}`;
+}
+
+/** "2026-11-27T09:00" typed in Bogota time -> ISO instant with the -05:00 offset. */
+export function bogotaInputToIso(value: string) {
+  return `${value.length === 16 ? `${value}:00` : value}-05:00`;
+}
+
+/** ISO instant -> "YYYY-MM-DDTHH:mm" in Bogota time for a datetime-local input. */
+export function isoToBogotaInput(iso: string) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  return new Date(t - 5 * 3600_000).toISOString().slice(0, 16);
 }

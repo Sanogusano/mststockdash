@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { RequirePermission } from "@/components/RequirePermission";
 import Index from "./pages/Index";
@@ -137,7 +137,8 @@ const App = () => (
           <Route path="/descuentos-tiendas" element={<Guard module="comercial.descuentos_tiendas" action="view"><DescuentosTiendasPage /></Guard>} />
           <Route path="/catalogo" element={<Guard module="comercial.catalogo" action="view"><CatalogoPage /></Guard>} />
           <Route path="/catalogo-showroom" element={<Guard module="comercial.catalogo" action="view"><CatalogoShowroomPage /></Guard>} />
-          <Route path="/bf-live" element={<ProtectedRoute><BfLivePage /></ProtectedRoute>} />
+          <Route path="/ventas-vivo" element={<ProtectedRoute><BfLivePage /></ProtectedRoute>} />
+          <Route path="/bf-live" element={<Navigate to="/ventas-vivo" replace />} />
           <Route path="/rendimiento-vendedores" element={<Guard module="dashboards.rendimiento_vendedores" action="view"><RendimientoVendedoresPage /></Guard>} />
           <Route path="/comisiones" element={<Guard module="comisiones" action="view"><ComisionesPage /></Guard>} />
           <Route path="/vendedores" element={<Guard module="vendedores" action="view"><VendedoresPage /></Guard>} />

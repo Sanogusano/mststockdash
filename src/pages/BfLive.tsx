@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import confetti from "canvas-confetti";
-import { Activity, PartyPopper, Crown, Maximize, Minimize, Radio, ShoppingCart, Volume2, VolumeX, ImageOff } from "lucide-react";
+import { Activity, CalendarDays, PartyPopper, Crown, Maximize, Minimize, Radio, ShoppingCart, Volume2, VolumeX, ImageOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -10,7 +10,8 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { BF_EVENT_END, BF_REFRESH_INTERVAL, bogotaDayLabel, bogotaTime, bfDeltaLabel, bfRankingDeltaChip, budgetMoney, budgetPace, expectedMonthProgress, canViewBfLive, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, risenStores, productThumbnail, storeVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfLiveData, type BfBudgetAmount, type BfBudgetGroup, type BfToday, type LiveOrder, BF_MILESTONE_KEY, milestoneStep, milestoneLabel, salesMilestone } from "@/lib/bf-live";
+import { EventosDialog } from "@/components/ventas-vivo/EventosDialog";
+import { vvRefreshInterval, vvMilestoneKey, vvSoundEnabled, vvEventGoalPct, canConfigureVentasVivo, bogotaDayLabel, bogotaTime, bfDeltaLabel, bfRankingDeltaChip, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, risenStores, productThumbnail, storeVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfLiveData, type BfBudgetAmount, type BfBudgetGroup, type BfToday, type LiveOrder, milestoneStep, milestoneLabel, salesMilestone } from "@/lib/bf-live";
 
 /** Plays the cash-register mp3; falls back to the synthesized sound when the file cannot play. */
 export function playOrderSound(el: HTMLAudioElement | null, ctx: AudioContext | null) {
@@ -23,12 +24,12 @@ export function playOrderSound(el: HTMLAudioElement | null, ctx: AudioContext | 
   } catch { fallback(); }
 }
 
-function readHito(): number | null {
-  try { const v = localStorage.getItem(BF_MILESTONE_KEY); const n = v === null ? NaN : Number(v); return Number.isFinite(n) ? n : null; } catch { return null; }
+function readHito(key: string): number | null {
+  try { const v = localStorage.getItem(key); const n = v === null ? NaN : Number(v); return Number.isFinite(n) ? n : null; } catch { return null; }
 }
-function writeHito(n: number) { try { localStorage.setItem(BF_MILESTONE_KEY, String(n)); } catch { /* ignore */ } }
+function writeHito(key: string, n: number) { try { localStorage.setItem(key, String(n)); } catch { /* ignore */ } }
 
-function Celebration({ hito, sound, onClose }: { hito: number; sound: boolean; onClose: () => void }) {
+function Celebration({ hito, step, sound, onClose }: { hito: number; step: number; sound: boolean; onClose: () => void }) {
   useEffect(() => {
     const close = window.setTimeout(onClose, 10_000);
     const end = Date.now() + 4000;
@@ -47,7 +48,7 @@ function Celebration({ hito, sound, onClose }: { hito: number; sound: boolean; o
   return <div role="dialog" aria-label="Celebración de hito de ventas" onClick={onClose} className="bf-celebration fixed inset-0 z-[10000] flex cursor-pointer flex-col items-center justify-center gap-6 bg-black/75 p-6">
     <div className="bf-gold-flash pointer-events-none absolute inset-0" />
     <img src="/bf/celebracion.gif" alt="" className="relative max-h-[55vh] w-auto max-w-[90vw] rounded-xl" />
-    <p className="relative text-center text-5xl font-black text-[#FFD700] drop-shadow-lg sm:text-7xl lg:text-8xl">{milestoneLabel(hito)}</p>
+    <p className="relative text-center text-5xl font-black text-[#FFD700] drop-shadow-lg sm:text-7xl lg:text-8xl">{milestoneLabel(hito, step)}</p>
     <p className="bf-ring relative flex items-center gap-3 text-center text-3xl font-black text-[#FFD700] sm:text-5xl"><span className="bf-bell inline-block" aria-hidden="true">🔔</span>¡TOQUEN EL TIMBRE!<span className="bf-bell inline-block" aria-hidden="true">🔔</span></p>
   </div>;
 }
@@ -291,16 +292,17 @@ function ProductImage({ image, name }: { image: string | null; name: string }) {
   return image && !failed ? <img src={productThumbnail(image)} alt={name} loading="lazy" className="bf-product-image" onError={() => setFailed(true)} /> : <div className="bf-product-image flex items-center justify-center bg-muted"><ImageOff className="h-5 w-5 text-muted-foreground" /></div>;
 }
 
-export function BfLiveBroadcast() {
+export function BfLiveBroadcast({ canConfigure = false }: { canConfigure?: boolean }) {
+  const [eventosOpen, setEventosOpen] = useState(false);
   const { data, error, isPending, dataUpdatedAt, refetch, isFetching } = useQuery({
-    queryKey: ["bf-live"],
+    queryKey: ["ventas-vivo"],
     queryFn: async () => {
-      const result = await supabase.rpc("bf_live");
+      const result = await supabase.rpc("ventas_vivo");
       if (result.error) throw result.error;
-      if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) throw new Error("bf_live devolvió una respuesta vacía o inválida");
+      if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) throw new Error("ventas_vivo devolvió una respuesta vacía o inválida");
       return result.data as unknown as BfLiveData;
     },
-    refetchInterval: BF_REFRESH_INTERVAL,
+    refetchInterval: query => vvRefreshInterval(query.state.data?.modo),
     refetchIntervalInBackground: true,
   });
   const screen = useRef<HTMLDivElement>(null);
@@ -318,12 +320,19 @@ export function BfLiveBroadcast() {
   const [celebrating, setCelebrating] = useState<number | null>(null);
   const closeCelebration = useCallback(() => setCelebrating(null), []);
   const ventaTotal = data?.evento?.venta_neta;
+  const isEvent = data?.modo === "evento" && Boolean(data?.evento_config);
+  const config = isEvent ? data?.evento_config ?? null : null;
+  const hitoStep = Number(config?.hito_celebracion) > 0 ? Number(config?.hito_celebracion) : 100_000_000;
+  const eventSoundRef = useRef(false);
+  eventSoundRef.current = vvSoundEnabled(data?.modo, config, true);
   useEffect(() => {
-    if (ventaTotal === undefined || ventaTotal === null) return;
-    const step = milestoneStep(readHito(), ventaTotal);
-    if (step.save !== null) writeHito(step.save);
+    if (!config || ventaTotal === undefined || ventaTotal === null) return;
+    const key = vvMilestoneKey(config.id);
+    const step = milestoneStep(readHito(key), ventaTotal, hitoStep);
+    if (step.save !== null) writeHito(key, step.save);
     if (step.celebrate !== null) setCelebrating(step.celebrate);
-  }, [ventaTotal]);
+  }, [ventaTotal, config?.id, hitoStep]);
+  useEffect(() => { if (!isEvent) setCelebrating(null); }, [isEvent]);
 
   useEffect(() => {
     const parsed = Date.parse(data?.ahora ?? "");
@@ -342,7 +351,7 @@ export function BfLiveBroadcast() {
       setNewOrder(first);
       window.clearTimeout(toastTimer.current);
       toastTimer.current = window.setTimeout(() => setNewOrder(null), 3000);
-      if (!mutedRef.current && audio.current) {
+      if (!mutedRef.current && eventSoundRef.current && audio.current) {
         playOrderSound(chaching.current, audio.current);
       }
     }
@@ -369,7 +378,11 @@ export function BfLiveBroadcast() {
     } catch { setFullscreenError("No se pudo abrir la pantalla completa."); }
   }
 
-  const parts = countdown(data?.evento_fin ?? BF_EVENT_END, now);
+  const parts = countdown(config?.fin ?? data?.evento_fin ?? new Date(now).toISOString(), now);
+  const goalPct = config ? vvEventGoalPct(data?.evento?.venta_neta ?? 0, config.meta) : null;
+  const soundOn = vvSoundEnabled(data?.modo, config, !muted);
+  const totalLabel = isEvent ? "total del evento" : "hoy";
+  const endLabel = config ? new Date(config.fin).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).toLocaleUpperCase("es-CO") : "";
   const orders = data?.online_vivo?.ultimos_pedidos ?? [];
   const series = data?.online_vivo?.serie_60min ?? [];
   const maxPulse = Math.max(1, ...series.map(s => s.pedidos));
@@ -379,26 +392,31 @@ export function BfLiveBroadcast() {
   const channels = data?.evento?.por_canal ?? [];
 
   return <div ref={screen} className="bf-live min-h-screen w-full min-w-0 bg-background text-foreground tabular-nums">
-    {celebrating !== null && <Celebration hito={celebrating} sound={!muted} onClose={closeCelebration} />}
+    {isEvent && celebrating !== null && <Celebration hito={celebrating} step={hitoStep} sound={soundOn} onClose={closeCelebration} />}
     <div className="bf-content">
       <header className="bf-header">
         <div className="flex items-center gap-3"><SidebarTrigger className="text-foreground" /><span className="bf-live-dot" /><span className="text-sm font-bold text-destructive">EN VIVO</span></div>
-        <h1>BLACK FRIDAY <span>MONASTERY</span></h1>
+        <h1>{config ? config.nombre : <>VENTAS EN VIVO <span>· MONASTERY</span></>}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <time className="mr-2 text-sm text-muted-foreground">{bogotaTime(now, true)} <span className="text-xs">BOGOTÁ</span></time>
-          <Tooltip><TooltipTrigger asChild><Button variant="outline" size="icon" onClick={toggleSound} aria-label={muted ? "Activar sonido" : "Silenciar sonido"} aria-pressed={!muted}>{muted ? <VolumeX /> : <Volume2 />}</Button></TooltipTrigger><TooltipContent>{muted ? "Activar sonido" : "Silenciar sonido"}</TooltipContent></Tooltip>
-          <Button variant="outline" size="sm" onClick={() => setCelebrating(salesMilestone(data?.evento?.venta_neta ?? 0) + 1)}><PartyPopper /><span>Probar celebración</span></Button>
+          {canConfigure && <Button variant="outline" size="sm" onClick={() => setEventosOpen(true)}><CalendarDays /><span>Eventos</span></Button>}
+          {isEvent && <Tooltip><TooltipTrigger asChild><Button variant="outline" size="icon" onClick={toggleSound} aria-label={muted ? "Activar sonido" : "Silenciar sonido"} aria-pressed={!muted}>{muted ? <VolumeX /> : <Volume2 />}</Button></TooltipTrigger><TooltipContent>{muted ? "Activar sonido" : "Silenciar sonido"}</TooltipContent></Tooltip>}
+          {isEvent && <Button variant="outline" size="sm" onClick={() => setCelebrating(salesMilestone(data?.evento?.venta_neta ?? 0, hitoStep) + 1)}><PartyPopper /><span>Probar celebración</span></Button>}
           <Button variant="outline" onClick={toggleFullscreen}>{fullscreen ? <Minimize /> : <Maximize />}<span>{fullscreen ? "Salir" : "Pantalla completa"}</span></Button>
         </div>
       </header>
-      <section className="bf-countdown" aria-label="Cuenta regresiva del evento">
-        <p className="text-xs text-muted-foreground">CIERRE DEL EVENTO · 1 DIC, 23:59:59</p>
+      {isEvent && <section className="bf-countdown" aria-label="Cuenta regresiva del evento">
+        <p className="text-xs text-muted-foreground">CIERRE DEL EVENTO · {endLabel}</p>
         <div className="bf-digits">{parts.map((part, index) => <div key={index} className="bf-time-part">
           {index > 0 && <span className="bf-colon">:</span>}<div><strong key={index === 3 ? part : index} className={index === 3 ? "bf-seconds" : ""}>{String(part).padStart(2, "0")}</strong><span className="bf-time-label">{["DÍAS", "HORAS", "MINUTOS", "SEGUNDOS"][index]}</span></div>
         </div>)}</div>
-      </section>
+        {goalPct !== null && config && <div className="mx-auto mt-4 w-full max-w-3xl text-left">
+          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="text-muted-foreground">Meta del evento</span><span><strong>{liveMoney(data?.evento?.venta_neta ?? 0)}</strong> / {budgetMoney(Number(config.meta) || 0)} · {todayPercent(goalPct)}</span></div>
+          <progress className={`bf-bar bf-budget-bar mt-2 bf-budget-${goalPct >= 100 ? "success" : "warning"}`} max={100} value={Math.min(100, goalPct)} aria-label="Avance contra la meta del evento" />
+        </div>}
+      </section>}
       {fullscreenError && <p role="alert" className="mb-4 text-destructive">{fullscreenError}</p>}
-      {error && <div role="alert" className="bf-error"><span>bf_live: {error.message}</span><Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>Reintentar</Button>{data && <span className="text-xs">Mostrando el último dato recibido · {bogotaTime(dataUpdatedAt)}</span>}</div>}
+      {error && <div role="alert" className="bf-error"><span>ventas_vivo: {error.message}</span><Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>Reintentar</Button>{data && <span className="text-xs">Mostrando el último dato recibido · {bogotaTime(dataUpdatedAt)}</span>}</div>}
       {isPending && <div role="status" className="flex justify-center gap-3 py-16 text-muted-foreground"><Radio className="animate-pulse" />Conectando con las ventas…</div>}
       {data && <>
         {data.hoy && <Today hoy={data.hoy} now={now} />}
@@ -406,10 +424,10 @@ export function BfLiveBroadcast() {
         <div className="bf-kpis">
           <Kpi label="Pedidos por minuto" value={data.online_vivo.pedidos_min_15} note="online · últimos 15 min" />
           <Kpi label="Artículos por minuto" value={data.online_vivo.articulos_min_15} note="online · últimos 15 min" />
-          <Kpi label="Compradores" value={data.evento.compradores} note="total del evento" />
+          <Kpi label="Compradores" value={data.evento.compradores} note={totalLabel} />
           <Kpi label="Ticket promedio" value={data.evento.ticket_promedio} money />
           <Kpi label="Venta Online hoy" value={data.online_vivo.venta_hoy} money note={`${data.online_vivo.pedidos_hoy.toLocaleString("es-CO")} pedidos hoy`} />
-          <Kpi label="Venta total del evento" value={data.evento.venta_neta} money note={`${data.evento.pedidos.toLocaleString("es-CO")} pedidos · ${data.evento.articulos.toLocaleString("es-CO")} artículos`} />
+          <Kpi label={isEvent ? "Venta total del evento" : "Venta total hoy"} value={data.evento.venta_neta} money note={`${data.evento.pedidos.toLocaleString("es-CO")} pedidos · ${data.evento.articulos.toLocaleString("es-CO")} artículos`} />
         </div>
         <section className="bf-pulse">
           <div className="flex flex-wrap justify-between gap-2"><h2 className="flex items-center gap-2 text-base"><Activity className="h-4 w-4 text-success" />Pulso Online · últimos 60 minutos</h2><span className="text-sm text-muted-foreground">Última hora <strong className="text-foreground">{liveMoney(data.online_vivo.venta_ultima_hora)}</strong></span></div>
@@ -430,6 +448,7 @@ export function BfLiveBroadcast() {
         <footer className="py-5 text-center text-xs text-muted-foreground">Tiendas físicas actualizadas hasta {bogotaTime(data.tiendas_actualizadas_hasta)} Bogotá. Pedidos/artículos por minuto: solo online.</footer>
       </>}
     </div>
+    {canConfigure && <EventosDialog open={eventosOpen} onOpenChange={setEventosOpen} onChanged={() => void refetch()} />}
     {newOrder && <div role="status" className="bf-order-toast"><ShoppingCart className="h-7 w-7" /><div><p>¡Nuevo pedido!</p><strong>{liveMoney(newOrder.venta, false)}</strong></div></div>}
   </div>;
 }
@@ -439,6 +458,6 @@ export default function BfLivePage() {
   const { isAdmin, loading } = useUserRole();
   if (isLoading || loading) return <div className="p-8" role="status">Verificando permisos…</div>;
   if (error) return <div className="p-8 text-destructive" role="alert">{error.message}</div>;
-  if (!canViewBfLive(permissions, isAdmin)) return <Navigate to="/" replace />;
-  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast /></main></div></SidebarProvider>;
+  if (!canViewVentasVivo(permissions, isAdmin)) return <Navigate to="/" replace />;
+  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast canConfigure={canConfigureVentasVivo(permissions, isAdmin)} /></main></div></SidebarProvider>;
 }

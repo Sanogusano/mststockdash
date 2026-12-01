@@ -104,4 +104,8 @@ describe("Black Friday $100M milestones", () => {
   it("does nothing when the milestone did not grow", () => expect(milestoneStep(3, 399_999_999)).toEqual({ save: null, celebrate: null }));
   it("celebrates once with the highest milestone when several are skipped", () => expect(milestoneStep(3, 612_000_000)).toEqual({ save: 6, celebrate: 6 }));
   it("labels the milestone in millions", () => expect(milestoneLabel(12)).toBe("¡$1.200 MILLONES!"));
+  it("uses the event's custom milestone size", () => {
+    expect(milestoneStep(1, 520_000_000, 250_000_000)).toEqual({ save: 2, celebrate: 2 });
+    expect(milestoneLabel(2, 250_000_000)).toBe("¡$500 MILLONES!");
+  });
 });

@@ -1,6 +1,6 @@
 # Project architecture rules
 
-- Black Friday Live owns a scoped broadcast theme and uses only the existing bf_live RPC on a 20-second query interval; shared permission matching for its menu and route keeps access consistent without database changes. Its budget renders supplied blocks with shared animated amounts and pure Bogota month-progress/pace helpers so display thresholds remain testable without altering RPC calculations.
+- Ventas en Vivo (/ventas-vivo, formerly Black Friday Live; /bf-live redirects) uses the ventas_vivo RPC; modo/evento_config drive event-only UI (countdown, celebrations every hito_celebracion, per-event localStorage key, sound) and 20s/60s polling, so events are configured in data, not code. Permission rules and budget/pace helpers stay pure in src/lib/bf-live.ts for testing.
 
 - Executive budget selection lives in a pure frontend helper, matching physical goals by location_id and preserving inclusive daily proration; this isolates tab correctness without changing database functions.
 - Executive compliance uses the active panel's net-sales KPI as its numerator; the unfiltered total retains the existing compliance RPC's budget.

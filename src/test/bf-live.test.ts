@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BF_EVENT_END, BF_REFRESH_INTERVAL, bogotaDayLabel, budgetMoney, budgetPace, expectedMonthProgress, canViewBfLive, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfToday } from "@/lib/bf-live";
+import { BF_REFRESH_INTERVAL, bogotaDayLabel, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, canConfigureVentasVivo, vvRefreshInterval, vvSoundEnabled, vvEventGoalPct, vvMilestoneKey, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfToday } from "@/lib/bf-live";
 
 const hoy = (over: Partial<BfToday> = {}): BfToday => ({
   tiendas_venta: 0, tiendas_pedidos: 0, online_venta: 0, online_pedidos: 0,
@@ -31,20 +31,38 @@ describe("Black Friday Live rules", () => {
     expect(budgetMoney(0)).toBe("$0 M");
   });
   it("refreshes every 20 seconds", () => expect(BF_REFRESH_INTERVAL).toBe(20000));
-  it("ends December 1 at 23:59:59 in Colombia", () => {
-    expect(countdown(BF_EVENT_END, Date.parse("2026-12-01T23:59:58-05:00"))).toEqual([0, 0, 0, 1]);
-    expect(countdown(BF_EVENT_END, Date.parse("2026-12-02T00:00:00-05:00"))).toEqual([0, 0, 0, 0]);
+  it("refreshes every 20 s in event mode and 60 s in normal mode", () => {
+    expect(vvRefreshInterval("evento")).toBe(20000);
+    expect(vvRefreshInterval("normal")).toBe(60000);
   });
-  it("allows executive or commercial view permissions, but not unrelated or denied ones", () => {
+  it("counts down to the given event end", () => {
+    expect(countdown("2026-12-01T23:59:59-05:00", Date.parse("2026-12-01T23:59:58-05:00"))).toEqual([0, 0, 0, 1]);
+  });
+  it("shows Ventas en Vivo to admins or dashboards.ventas_vivo view only", () => {
     const permission = (module_key: string, granted = true, action_key = "view") => [{ module_key, granted, action_key, source: "role" }];
-    expect(canViewBfLive(permission("dashboards.resumen_ejecutivo"))).toBe(true);
-    expect(canViewBfLive(permission("dashboards.resumen"))).toBe(true);
-    expect(canViewBfLive(permission("comercial.catalogo"))).toBe(true);
-    expect(canViewBfLive(permission("comercial"))).toBe(true);
-    expect(canViewBfLive(permission("ecommerce.precios"))).toBe(false);
-    expect(canViewBfLive(permission("comercial.catalogo", false))).toBe(false);
-    expect(canViewBfLive(permission("comercial.catalogo", true, "edit"))).toBe(false);
-    expect(canViewBfLive([], true)).toBe(true);
+    expect(canViewVentasVivo(permission("dashboards.ventas_vivo"))).toBe(true);
+    expect(canViewVentasVivo(permission("dashboards.resumen_ejecutivo"))).toBe(false);
+    expect(canViewVentasVivo(permission("dashboards.ventas_vivo", false))).toBe(false);
+    expect(canViewVentasVivo([], true)).toBe(true);
+  });
+  it("lets admins, ventas_vivo configurar or ecommerce.precios edit configure events", () => {
+    const permission = (module_key: string, action_key: string) => [{ module_key, granted: true, action_key, source: "role" }];
+    expect(canConfigureVentasVivo(permission("dashboards.ventas_vivo", "configurar"))).toBe(true);
+    expect(canConfigureVentasVivo(permission("ecommerce.precios", "edit"))).toBe(true);
+    expect(canConfigureVentasVivo(permission("dashboards.ventas_vivo", "view"))).toBe(false);
+    expect(canConfigureVentasVivo([], true)).toBe(true);
+  });
+  it("plays sound only in event mode with sound enabled and speaker on", () => {
+    const cfg = { id: 1, nombre: "BF", inicio: "", fin: "", meta: null, hito_celebracion: 1, sonido: true };
+    expect(vvSoundEnabled("evento", cfg, true)).toBe(true);
+    expect(vvSoundEnabled("evento", { ...cfg, sonido: false }, true)).toBe(false);
+    expect(vvSoundEnabled("normal", cfg, true)).toBe(false);
+    expect(vvSoundEnabled("evento", cfg, false)).toBe(false);
+  });
+  it("computes event goal progress only when there is a goal", () => {
+    expect(vvEventGoalPct(50, 200)).toBe(25);
+    expect(vvEventGoalPct(50, null)).toBeNull();
+    expect(vvMilestoneKey(7)).toBe("vv_hito_7");
   });
   it("alerts only when the first order hour or amount changes, not on initial load", () => {
     const previous = { hora: "11:34", venta: 161345, canal: "Tienda online" };
@@ -121,5 +139,13 @@ describe("ranking delta chip", () => {
   it("says nuevo when the store had not sold at this hour yesterday", () => {
     expect(bfRankingDeltaChip(null)).toEqual({ label: "nuevo", tone: "muted" });
     expect(bfRankingDeltaChip(undefined)).toEqual({ label: "nuevo", tone: "muted" });
+  });
+});
+
+import { bogotaInputToIso, isoToBogotaInput } from "@/lib/bf-live";
+describe("event form Bogota dates", () => {
+  it("round-trips Bogota local time", () => {
+    expect(bogotaInputToIso("2026-11-27T09:00")).toBe("2026-11-27T09:00:00-05:00");
+    expect(isoToBogotaInput("2026-11-27T14:00:00+00:00")).toBe("2026-11-27T09:00");
   });
 });
