@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Minus, Plus, ShoppingBag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,7 +17,7 @@ import {
   normalizarCelular, opcionesFiltros, waNumero, type FiltrosPublicos, type OrdenPublico, type PedidoRegistrado,
 } from "@/lib/catalogo-publico";
 import {
-  agregarProductoAlPedido,
+  agregarProductoAlPedido, restaurarCarrito,
   cambiarCantidadPedido,
   formatCOP,
   totalPedido,
@@ -79,6 +79,36 @@ export default function CatalogoPublicoPage() {
   const [filtros, setFiltros] = useState<FiltrosPublicos>(FILTROS_VACIOS);
   const [formAbierto, setFormAbierto] = useState(false);
   const [enviado, setEnviado] = useState<{ r: PedidoRegistrado; url: string } | null>(null);
+  const [sp] = useSearchParams();
+  const token = sp.get("r");
+  const [dest, setDest] = useState<Destinatario | null>(null);
+  const listoGuardar = useRef(false);
+
+  // Enlace personal: abre el destinatario y restaura su carrito (una vez cargado el catálogo).
+  useEffect(() => {
+    if (!token || !d?.productos) return;
+    let vivo = true;
+    supabase.rpc("catalogo_destinatario_abrir", { p_slug: slug, p_token: token }).then(({ data }) => {
+      if (!vivo) return;
+      const x = data as unknown as Destinatario | null;
+      setDest(x);
+      if (x && !x.pedido_enviado && x.carrito?.length) {
+        const r = restaurarCarrito(x.carrito, d.productos ?? []);
+        if (r.length) setPedido(r);
+      }
+      listoGuardar.current = true;
+    }, () => { listoGuardar.current = true; });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, slug, d]);
+  useEffect(() => {
+    if (!token || !listoGuardar.current) return;
+    const t = setTimeout(() => {
+      supabase.rpc("catalogo_carrito_guardar", { p_slug: slug, p_token: token, p_items: pedido.map((i) => ({ sku: i.sku, cantidad: i.cantidad })) })
+        .then(() => undefined, () => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [pedido, token, slug]);
 
   useEffect(() => {
     document.title = "Catálogo Monastery";
@@ -172,6 +202,10 @@ export default function CatalogoPublicoPage() {
       </div>
       <div className="mx-auto max-w-xl px-3 pb-10">
         {d.titulo && <h1 className="mb-3 text-center text-base font-semibold">{d.titulo}</h1>}
+        {dest?.nombre && <p className="mb-3 text-center text-sm text-muted-foreground">Hola {dest.nombre}, esta selección es para ti</p>}
+        {dest?.pedido_enviado && !enviado && (
+          <p className="mb-3 rounded-md border border-success bg-success/10 px-3 py-2 text-center text-xs">Ya enviaste el pedido {dest.pedido_enviado}. Puedes armar uno nuevo.</p>
+        )}
         {(d.agotados ?? 0) > 0 && (
           <p className="mb-3 rounded-md border border-border bg-muted px-3 py-2 text-center text-xs text-muted-foreground">
             {d.agotados} productos de este catálogo ya se agotaron.
@@ -249,16 +283,21 @@ export default function CatalogoPublicoPage() {
           </Sheet>
         </>
       )}
-      <FormularioPedido abierto={formAbierto} onOpenChange={setFormAbierto} slug={slug} pedido={pedido} onRegistrado={registrado} />
+      <FormularioPedido abierto={formAbierto} onOpenChange={setFormAbierto} slug={slug} pedido={pedido} onRegistrado={registrado} token={token} dest={dest} />
     </div>
   );
 }
 
-function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado }: {
+type Destinatario = { nombre: string | null; celular_mask: string | null; carrito: { sku: string; cantidad: number }[] | null; pedido_enviado: string | null };
+
+function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado, token, dest }: {
   abierto: boolean; onOpenChange: (v: boolean) => void; slug: string; pedido: PedidoItem[];
-  onRegistrado: (r: PedidoRegistrado, cliente: string) => void;
+  onRegistrado: (r: PedidoRegistrado, cliente: string) => void; token: string | null; dest: Destinatario | null;
 }) {
   const [nombre, setNombre] = useState("");
+  const [cambiarCel, setCambiarCel] = useState(false);
+  const usaMask = !!(token && dest?.celular_mask && !cambiarCel);
+  useEffect(() => { if (dest?.nombre) setNombre((v) => v || dest.nombre!); }, [dest]);
   const [email, setEmail] = useState("");
   const [cel, setCel] = useState("");
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -269,13 +308,14 @@ function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado }:
     const e: Record<string, string> = {};
     if (!n) e.nombre = "Escribe tu nombre completo";
     if (!emailValido(email) || email.length > 255) e.email = "Escribe un correo válido";
-    if (!celular) e.cel = "Celular de 10 dígitos que empiece por 3";
+    if (!usaMask && !celular) e.cel = "Celular de 10 dígitos que empiece por 3";
     setErrores(e);
-    if (Object.keys(e).length || !celular || enviando) return;
+    if (Object.keys(e).length || (!usaMask && !celular) || enviando) return;
     setEnviando(true);
     const { data, error } = await supabase.rpc("catalogo_pedido_registrar", {
-      p_slug: slug, p_nombre: n, p_email: email.trim(), p_celular: celular,
+      p_slug: slug, p_nombre: n, p_email: email.trim(), p_celular: usaMask ? "" : celular!,
       p_items: pedido.map((i) => ({ sku: i.sku, cantidad: i.cantidad })),
+      ...(token ? { p_token: token } : {}),
     });
     setEnviando(false);
     if (error) { toast.error(error.message); return; }
@@ -295,9 +335,12 @@ function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado }:
           <div className="space-y-1"><Label htmlFor="pp-email">Correo</Label>
             <Input id="pp-email" type="email" value={email} maxLength={255} onChange={(ev) => setEmail(ev.target.value)} autoComplete="email" />
             {errores.email && <p className="text-xs text-destructive">{errores.email}</p>}</div>
-          <div className="space-y-1"><Label htmlFor="pp-cel">Celular</Label>
+          {usaMask ? (
+            <p className="text-sm">Celular: {dest!.celular_mask}{" "}
+              <button type="button" className="text-primary underline" onClick={() => { setCambiarCel(true); setCel(""); }}>Cambiar</button></p>
+          ) : <div className="space-y-1"><Label htmlFor="pp-cel">Celular</Label>
             <Input id="pp-cel" type="tel" inputMode="tel" value={cel} maxLength={20} placeholder="300 123 4567" onChange={(ev) => setCel(ev.target.value)} autoComplete="tel" />
-            {errores.cel && <p className="text-xs text-destructive">{errores.cel}</p>}</div>
+            {errores.cel && <p className="text-xs text-destructive">{errores.cel}</p>}</div>}
         </div>
         <DialogFooter>
           <Button className="w-full bg-success text-success-foreground hover:bg-success/90" disabled={enviando} onClick={confirmar}>

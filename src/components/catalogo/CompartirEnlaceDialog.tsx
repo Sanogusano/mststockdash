@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, MessageSquareText } from "lucide-react";
+import { Copy, MessageSquareText, UserPlus } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { normalizarCelular } from "@/lib/catalogo-publico";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -17,10 +19,16 @@ export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionado
   seleccionados: CatalogoProducto[]; titulo: string;
 }) {
   const [cargando, setCargando] = useState(false);
-  const [res, setRes] = useState<{ url: string; expira_en: string; productos: number } | null>(null);
+  const [res, setRes] = useState<{ url: string; slug: string; expira_en: string; productos: number } | null>(null);
+  const [cel, setCel] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [errCel, setErrCel] = useState<string | null>(null);
+  const [generando, setGenerando] = useState(false);
+  const [cliente, setCliente] = useState<{ url: string; nombre: string } | null>(null);
+  const otroCliente = () => { setCel(""); setNombre(""); setErrCel(null); setCliente(null); };
 
   useEffect(() => {
-    if (!open) { setRes(null); return; }
+    if (!open) { setRes(null); otroCliente(); return; }
     let vivo = true;
     (async () => {
       setCargando(true);
@@ -33,7 +41,7 @@ export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionado
         });
         if (error) throw error;
         const d = data as any;
-        if (vivo) setRes({ url: catalogoPublicoUrl(String(d.slug)), expira_en: d.expira_en, productos: Number(d.productos ?? ps.length) });
+        if (vivo) setRes({ url: catalogoPublicoUrl(String(d.slug)), slug: String(d.slug), expira_en: d.expira_en, productos: Number(d.productos ?? ps.length) });
       } catch (e: any) {
         toast.error(`No se pudo crear el enlace: ${e?.message ?? e}`);
         if (vivo) onOpenChange(false);
@@ -43,15 +51,29 @@ export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionado
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const copiar = async () => { await navigator.clipboard.writeText(res!.url); toast.success("Enlace copiado"); };
-  const copiarMensaje = async () => {
+  const copiar = async (url = res!.url) => { await navigator.clipboard.writeText(url); toast.success("Enlace copiado"); };
+  const copiarMensaje = async (url = res!.url, nombreCliente?: string) => {
     const opciones = {
       categorias: (params.p_categorias as string[] | undefined) ?? [],
       tallas: (params.p_tallas as string[] | undefined) ?? [],
       seleccionados: seleccionados.length,
+      nombre: nombreCliente,
     };
-    await navigator.clipboard.writeText(mensajeCatalogoZenvia(res!.url, opciones));
+    await navigator.clipboard.writeText(mensajeCatalogoZenvia(url, opciones));
     toast.success("Mensaje copiado");
+  };
+  const generarCliente = async () => {
+    const celular = normalizarCelular(cel);
+    if (!celular) { setErrCel("Celular de 10 dígitos que empiece por 3"); return; }
+    setErrCel(null);
+    setGenerando(true);
+    const n = nombre.trim().slice(0, 120);
+    const { data, error } = await supabase.rpc("catalogo_destinatario_crear", { p_slug: res!.slug, p_celular: celular, p_nombre: n || undefined });
+    setGenerando(false);
+    if (error) { toast.error(`No se pudo generar el enlace: ${(error as Error).message}`); return; }
+    const token = (data as { token?: string } | null)?.token;
+    if (!token) { toast.error("No se pudo generar el enlace del cliente"); return; }
+    setCliente({ url: `${catalogoPublicoUrl(res!.slug)}?r=${token}`, nombre: n });
   };
 
   return (
@@ -61,11 +83,36 @@ export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionado
         {cargando || !res ? <p className="text-sm text-muted-foreground">Creando enlace…</p> : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{res.productos.toLocaleString("es-CO")} productos</p>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <p className="text-sm font-semibold">Enviar a un cliente</p>
+              {!cliente ? (
+                <>
+                  <div className="space-y-1"><Label htmlFor="ce-cel">Celular del cliente</Label>
+                    <Input id="ce-cel" type="tel" inputMode="tel" value={cel} maxLength={20} placeholder="300 123 4567" onChange={(e) => setCel(e.target.value)} />
+                    {errCel && <p className="text-xs text-destructive">{errCel}</p>}</div>
+                  <div className="space-y-1"><Label htmlFor="ce-nombre">Nombre (opcional)</Label>
+                    <Input id="ce-nombre" value={nombre} maxLength={120} onChange={(e) => setNombre(e.target.value)} /></div>
+                  <Button className="w-full" disabled={generando} onClick={generarCliente}>
+                    <UserPlus className="h-4 w-4 mr-1" />{generando ? "Generando…" : "Generar enlace del cliente"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Input readOnly value={cliente.url} onFocus={(e) => e.target.select()} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="outline" onClick={() => copiar(cliente.url)}><Copy className="h-4 w-4 mr-1" />Copiar enlace</Button>
+                    <Button variant="outline" onClick={() => copiarMensaje(cliente.url, cliente.nombre)}><MessageSquareText className="h-4 w-4 mr-1" />Copiar mensaje</Button>
+                  </div>
+                  <Button variant="ghost" size="sm" className="w-full" onClick={otroCliente}>Otro cliente</Button>
+                </>
+              )}
+            </div>
+            <p className="text-xs font-medium text-muted-foreground">Enlace general (no registra al cliente)</p>
             <div className="flex gap-2">
               <Input readOnly value={res.url} onFocus={(e) => e.target.select()} />
-              <Button variant="outline" onClick={copiar}><Copy className="h-4 w-4 mr-1" />Copiar enlace</Button>
+              <Button variant="outline" onClick={() => copiar()}><Copy className="h-4 w-4 mr-1" />Copiar enlace</Button>
             </div>
-            <Button variant="outline" className="w-full" onClick={copiarMensaje}><MessageSquareText className="h-4 w-4 mr-1" />Copiar mensaje</Button>
+            <Button variant="outline" className="w-full" onClick={() => copiarMensaje()}><MessageSquareText className="h-4 w-4 mr-1" />Copiar mensaje</Button>
             <p className="text-xs text-muted-foreground">Vence el {fechaHoraBogota(res.expira_en)} (48 h)</p>
           </div>
         )}

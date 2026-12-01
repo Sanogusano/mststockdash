@@ -43,3 +43,12 @@ export function filtrarPedidos(ps: PedidoCatalogo[], f: { estados: string[]; sol
     && (!f.soloMios || (!!f.uid && p.asesora === f.uid))
     && (!q || p.consecutivo.toLowerCase().includes(q) || p.cliente_nombre.toLowerCase().includes(q) || (!!qd && p.cliente_celular.includes(qd))));
 }
+
+/** "HOSS T-SHIRT L ×1, …" */
+export const resumenItems = (items: ItemPedido[] | null | undefined) =>
+  (Array.isArray(items) ? items : []).map((i) => `${[i.nombre, i.talla].filter(Boolean).join(" ")} ×${Number(i.cantidad) || 0}`).join(", ");
+
+export const mensajeCarritoAbandonado = (nombre: string | null | undefined, items: ItemPedido[] | null | undefined) =>
+  `Hola${nombre?.trim() ? ` ${nombre.trim()}` : ""}, vi que dejaste en tu carrito ${resumenItems(items)}. ¿Te ayudo a terminar tu pedido? Las unidades son limitadas.`;
+
+export const esEnlacePersonal = (notas: string | null | undefined) => (notas ?? "").startsWith("Enlace personal");

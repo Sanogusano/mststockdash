@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categoriaPublica, familiaColor, filtrarProductos, FILTROS_VACIOS, mensajePedidoRegistrado, normalizarCelular, waNumero, opcionesFiltros } from "@/lib/catalogo-publico";
-import { adminUrlDraft, filtrarPedidos, textoCambio } from "@/lib/catalogo-pedidos";
+import { adminUrlDraft, mensajeCarritoAbandonado, esEnlacePersonal, filtrarPedidos, textoCambio } from "@/lib/catalogo-pedidos";
 
 describe("catálogo público", () => {
   it("categoría en español y mayúsculas, sin género", () => {
@@ -55,6 +55,12 @@ describe("catálogo público", () => {
 });
 
 describe("pedidos de catálogo", () => {
+  it("mensaje de carrito abandonado", () => {
+    expect(mensajeCarritoAbandonado("Ana", [{ nombre: "HOSS T-SHIRT", talla: "L", cantidad: 1, precio: 1 }, { nombre: "CAP", cantidad: 2, precio: 1 }]))
+      .toBe("Hola Ana, vi que dejaste en tu carrito HOSS T-SHIRT L ×1, CAP ×2. ¿Te ayudo a terminar tu pedido? Las unidades son limitadas.");
+    expect(mensajeCarritoAbandonado(null, []).startsWith("Hola, vi")).toBe(true);
+    expect(esEnlacePersonal("Enlace personal de Ana")).toBe(true);
+  });
   it("link admin desde gid", () => {
     expect(adminUrlDraft("gid://shopify/DraftOrder/987")).toBe("https://admin.shopify.com/store/monasterycouture/draft_orders/987");
     expect(adminUrlDraft(null)).toBeNull();

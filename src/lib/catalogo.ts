@@ -129,12 +129,12 @@ export const lineaSeleccionCatalogo = (opc?: { categorias?: string[] | null; tal
   return `Todo disponible en talla ${tallasTexto}.`;
 };
 
-export type MensajeCatalogoOpciones = { categorias?: string[] | null; tallas?: string[] | null; seleccionados?: number };
+export type MensajeCatalogoOpciones = { categorias?: string[] | null; tallas?: string[] | null; seleccionados?: number; nombre?: string | null };
 
 export const mensajeCatalogoZenvia = (url: string, opciones?: MensajeCatalogoOpciones) => {
   const linea = lineaSeleccionCatalogo(opciones);
   return [
-    "¡Hola! 👋 Armamos este catálogo Monastery personalizado para ti 🖤",
+    `¡Hola${opciones?.nombre?.trim() ? ` ${opciones.nombre.trim()}` : ""}! 👋 Armamos este catálogo Monastery personalizado para ti 🖤`,
     linea,
     "Precios especiales y unidades limitadas.",
     "Elige tus productos y tallas y envíanos tu pedido por aquí mismo.",
@@ -208,4 +208,22 @@ export function mensajePedidoWhatsApp(pedido: PedidoItem[], url: string): string
     `Total: ${formatCOP(totalPedido(pedido))}`,
     `Catálogo: ${url}`,
   ].join("\n");
+}
+
+/** Restaura un carrito guardado: solo SKU que siguen en el catálogo con unidades, sin superar el disponible. */
+export function restaurarCarrito(
+  carrito: { sku: string; cantidad: number }[] | null | undefined,
+  productos: (ProductoParaPedido & { tallas: { sku: string; talla: string; disponible: number }[] })[],
+): PedidoItem[] {
+  const out: PedidoItem[] = [];
+  for (const c of carrito ?? []) {
+    for (const p of productos) {
+      const t = p.tallas.find((x) => x.sku === c.sku);
+      if (!t) continue;
+      const cant = Math.min(Number(c.cantidad) || 0, Number(t.disponible) || 0);
+      if (cant > 0) out.push({ sku: t.sku, product_id: String(p.product_id), nombre: p.nombre, color: p.color, talla: t.talla, precio: Number(p.precio) || 0, imagen: p.imagen, cantidad: cant });
+      break;
+    }
+  }
+  return out;
 }
