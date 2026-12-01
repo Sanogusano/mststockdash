@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { Radio, ShoppingBag } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { Radio, ShoppingBag, ShoppingCart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -94,8 +94,10 @@ const reporteRebajasItem: NavItem = { title: "Reporte de Rebajas", url: "/report
 
 const catalogoItem: NavItem = { title: "Catálogo", url: "/catalogo", icon: LayoutGrid, description: "Fichas para WhatsApp y stock", module: "comercial.catalogo", action: "view" };
 const catalogoPedidosItem: NavItem = { title: "Pedidos de catálogo", url: "/catalogo/pedidos", icon: ShoppingBag, description: "Pedidos de clientes desde catálogos", module: "comercial.catalogo", action: "view" };
+const catalogoCarritosItem: NavItem = { title: "Carritos abandonados", url: "/catalogo/carritos", icon: ShoppingCart, description: "Carritos de clientes que no enviaron el pedido", module: "comercial.catalogo", action: "view" };
+const catalogoSubItems: NavItem[] = [{ ...catalogoItem, title: "Catálogos" }, catalogoPedidosItem, catalogoCarritosItem];
 const catalogoShowroomItem: NavItem = { title: "Catálogo Showroom", url: "/catalogo-showroom", icon: Store, description: "Precios e inventario de Showroom", module: "comercial.catalogo", action: "view" };
-const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem, catalogoPedidosItem, catalogoShowroomItem];
+const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem, catalogoShowroomItem];
 
 const alertasDistribucionItem: NavItem = {
   title: "Alertas de distribución",
@@ -202,7 +204,9 @@ export function AppSidebar() {
   const isProductoActive =
     [...visibleProducto, ...visibleProductoBottom].some((i) => location.pathname === i.url) || isZoomActive;
   const isInventarioActive = visibleInventario.some((i) => location.pathname === i.url);
+  const isCatalogoActive = location.pathname === "/catalogo" || location.pathname.startsWith("/catalogo/");
   const isHerramientasActive =
+    isCatalogoActive ||
     visibleHerramientas.some((i) => location.pathname === i.url) ||
     isLogisticaActive ||
     visibleAlertas.some((i) => location.pathname === i.url);
@@ -217,6 +221,14 @@ export function AppSidebar() {
   const [inventarioOpen, setInventarioOpen] = useState(isInventarioActive);
   const [herramientasOpen, setHerramientasOpen] = useState(isHerramientasActive);
   const [zoomOpen, setZoomOpen] = useState(isZoomActive);
+  const [catalogoOpen, setCatalogoOpen] = useState(isCatalogoActive);
+
+  useEffect(() => {
+    if (isCatalogoActive) {
+      setCatalogoOpen(true);
+      setHerramientasOpen(true);
+    }
+  }, [location.pathname, isCatalogoActive]);
 
   const userEmail = session?.user?.email || "";
   const userInitial = userEmail.charAt(0).toUpperCase() || "U";
@@ -232,7 +244,7 @@ export function AppSidebar() {
     }
   };
 
-  const verPedidosCatalogo = visibleHerramientas.some((i) => i.url === catalogoPedidosItem.url);
+  const verPedidosCatalogo = visibleHerramientas.some((i) => i.url === catalogoItem.url);
   const { data: pedidosNuevos } = useQuery({
     queryKey: ["catalogo_pedidos_nuevos"],
     enabled: verPedidosCatalogo,
@@ -249,9 +261,10 @@ export function AppSidebar() {
     const isActive = location.pathname === item.url;
     return (
       <SidebarMenuItem key={item.title}>
-        <SidebarMenuButton asChild>
+        <SidebarMenuButton asChild isActive={isActive}>
           <Link
             to={item.url}
+            aria-current={isActive ? "page" : undefined}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 ${
               level === 2 ? "ml-6" : level === 1 ? "ml-3" : ""
             } ${
@@ -498,7 +511,25 @@ export function AppSidebar() {
                       {visibleAlertas.length > 0 && renderItem(alertasDistribucionItem, 1)}
                       {visibleHerramientas
                         .filter((i) => i.url !== bundleConstructionItem.url && i.url !== reporteRebajasItem.url)
-                        .map((item) => renderItem(item, 1))}
+                        .map((item) => item.url === catalogoItem.url ? (
+                          <SidebarMenuItem key={item.title}>
+                            <SidebarMenuButton
+                              isActive={isCatalogoActive}
+                              aria-expanded={catalogoOpen}
+                              onClick={() => setCatalogoOpen((v) => !v)}
+                              className="ml-3 gap-3 px-3 py-2.5"
+                            >
+                              <LayoutGrid className="h-[18px] w-[18px] shrink-0" />
+                              <span className="flex-1 text-left text-sm">Catálogo</span>
+                              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${catalogoOpen ? "rotate-180" : ""}`} />
+                            </SidebarMenuButton>
+                            {catalogoOpen && (
+                              <SidebarMenu className="gap-0.5">
+                                {catalogoSubItems.map((subItem) => renderItem(subItem, 2))}
+                              </SidebarMenu>
+                            )}
+                          </SidebarMenuItem>
+                        ) : renderItem(item, 1))}
                     </>
                   )}
                 </>

@@ -19,3 +19,5 @@
 - Catalog JPG cards are built off-screen as fixed 1080x1350 HTML (src/lib/catalogo-ficha.ts) and rasterized with html-to-image; images load via fetch→blob first to avoid CORS-tainted exports.
 - Catalogo Showroom owns separate page, RPC-parameter and export modules under the existing comercial.catalogo view permission; it never calls the online catalog RPCs or adds commercial, sharing, WhatsApp or store-transfer features.
 - Public catalog filtering, phone/email validation and order message live in src/lib/catalogo-publico.ts; internal catalog-order list/state helpers in src/lib/catalogo-pedidos.ts, so rules stay testable and /catalogo stays untouched.
+
+- Internal catalog orders and abandoned carts use a shared protected Outlet layout with sidebar/header; keep their pages and queries separate so public and showroom catalogs are unaffected.

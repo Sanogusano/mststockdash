@@ -67,3 +67,6 @@
 
 - [x] Crear Catálogo Showroom en /catalogo-showroom con el mismo permiso de Catálogo, RPC y exportaciones independientes, precios full/página, inventario NetSuite y sin compartir, WhatsApp, vista comercial ni contenido online/Guayabal; /catalogo quedó sin cambios. 16 pruebas aprobadas, typecheck limpio, pantalla escritorio/móvil y descargas JPG/PDF verificadas con datos de muestra.
 - [ ] Verificar /catalogo-showroom con sesión y datos reales: el Supabase externo no permite generar una sesión de prueba; ambas RPC existen y tienen EXECUTE para authenticated.
+
+- [x] Agrupar Catálogo en el menú, integrar Pedidos y Carritos abandonados al marco interno protegido y separar la tabla de carritos sin alterar consultas ni permisos; 27 pruebas y compilación correctas, ambas rutas redirigen a login sin sesión.
+- [ ] Verificar menú, pedidos y carritos con sesión real: Supabase externo no permite generar sesión de prueba.
