@@ -72,9 +72,10 @@ export function normalizarCelular(v: string): string | null {
 
 export const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
 
+/** Número de WhatsApp tal cual lo entrega la RPC (ya trae el indicativo del país):
+ *  solo quita espacios, guiones y el signo +; no agrega ningún prefijo. */
 export function waNumero(n: string | null | undefined): string {
-  const d = (n ?? "").replace(/\D/g, "");
-  return d.length === 10 ? `57${d}` : d;
+  return (n ?? "").replace(/\D/g, "");
 }
 
 export type PedidoRegistrado = {

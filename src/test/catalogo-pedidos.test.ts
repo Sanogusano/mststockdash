@@ -13,9 +13,12 @@ describe("catálogo público", () => {
     expect(normalizarCelular("2001234567")).toBeNull();
     expect(normalizarCelular("30012345")).toBeNull();
   });
-  it("número de WhatsApp", () => {
-    expect(waNumero("3001234567")).toBe("573001234567");
-    expect(waNumero("573001234567")).toBe("573001234567");
+  it("número de WhatsApp: se usa tal cual, sin agregar indicativo", () => {
+    expect(waNumero("5753162974")).toBe("5753162974");
+    expect(waNumero("+57 5 3162974")).toBe("5753162974");
+    expect(waNumero("57-531-62974")).toBe("5753162974");
+    expect(waNumero("")).toBe("");
+    expect(waNumero(null)).toBe("");
   });
   it("tallas solo con disponible y ordenadas", () => {
     const o = opcionesFiltros([{ product_id: "1", nombre: "a", color: null, precio: 1, pct_descuento: 0, tallas: [

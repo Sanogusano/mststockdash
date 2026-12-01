@@ -32,7 +32,7 @@ type Prod = {
 type Resp = { estado: "activo" | "vencido" | "no_existe"; titulo?: string; expira_en?: string; whatsapp?: string; productos?: Prod[]; total?: number; agotados?: number };
 
 const WEB = "https://monasterycouture.com";
-const waUrl = (num: string | undefined, txt: string) => `https://wa.me/${(num ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(txt)}`;
+const waUrl = (num: string | undefined, txt: string) => `https://wa.me/${waNumero(num)}?text=${encodeURIComponent(txt)}`;
 
 function leerPedidoLocal(slug: string): PedidoItem[] {
   try {
@@ -151,7 +151,7 @@ export default function CatalogoPublicoPage() {
   const enviarPedido = () => { setPedidoAbierto(false); setFormAbierto(true); };
   const registrado = (r: PedidoRegistrado, cliente: string) => {
     supabase.rpc("catalogo_publico_clic", { p_slug: slug }).then(() => undefined, () => undefined);
-    const url = `https://wa.me/${waNumero(r.whatsapp || d.whatsapp)}?text=${encodeURIComponent(mensajePedidoRegistrado(r, cliente))}`;
+    const url = waUrl(r.whatsapp || d.whatsapp, mensajePedidoRegistrado(r, cliente));
     setEnviado({ r, url });
     setFormAbierto(false);
     setPedido([]);
