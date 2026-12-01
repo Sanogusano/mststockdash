@@ -776,6 +776,45 @@ export type Database = {
         }
         Relationships: []
       }
+      catalogo_carritos: {
+        Row: {
+          actualizado_en: string
+          items: NonNullable<Json>
+          pedido_consecutivo: string | null
+          slug: string
+          token: string
+          total: number
+          unidades: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          items?: NonNullable<Json>
+          pedido_consecutivo?: string | null
+          slug: string
+          token: string
+          total?: number
+          unidades?: number
+        }
+        Update: {
+          actualizado_en?: string
+          items?: NonNullable<Json>
+          pedido_consecutivo?: string | null
+          slug?: string
+          token?: string
+          total?: number
+          unidades?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_carritos_token_fkey"
+            columns: ["token"]
+            isOneToOne: true
+            referencedRelation: "catalogo_destinatarios"
+            referencedColumns: ["token"]
+          },
+        ]
+      }
       catalogo_compartido: {
         Row: {
           clics_whatsapp: number
@@ -815,6 +854,51 @@ export type Database = {
           whatsapp?: string
         }
         Relationships: []
+      }
+      catalogo_destinatarios: {
+        Row: {
+          aperturas: number
+          asesora: string | null
+          cliente_celular: string
+          cliente_nombre: string | null
+          creado_en: string
+          primera_apertura: string | null
+          slug: string
+          token: string
+          ultima_apertura: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aperturas?: number
+          asesora?: string | null
+          cliente_celular: string
+          cliente_nombre?: string | null
+          creado_en?: string
+          primera_apertura?: string | null
+          slug: string
+          token: string
+          ultima_apertura?: string | null
+        }
+        Update: {
+          aperturas?: number
+          asesora?: string | null
+          cliente_celular?: string
+          cliente_nombre?: string | null
+          creado_en?: string
+          primera_apertura?: string | null
+          slug?: string
+          token?: string
+          ultima_apertura?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_destinatarios_slug_fkey"
+            columns: ["slug"]
+            isOneToOne: false
+            referencedRelation: "catalogo_compartido"
+            referencedColumns: ["slug"]
+          },
+        ]
       }
       catalogo_entrantes_guayabal: {
         Row: {
@@ -6468,8 +6552,20 @@ export type Database = {
         Args: { p_origen: string; p_source: string }
         Returns: string
       }
+      catalogo_carrito_guardar: {
+        Args: { p_items: Json; p_slug: string; p_token: string }
+        Returns: undefined
+      }
       catalogo_compartir: {
         Args: { p_product_ids: string[]; p_titulo: string }
+        Returns: Json
+      }
+      catalogo_destinatario_abrir: {
+        Args: { p_slug: string; p_token: string }
+        Returns: Json
+      }
+      catalogo_destinatario_crear: {
+        Args: { p_celular: string; p_nombre?: string; p_slug: string }
         Returns: Json
       }
       catalogo_filtros: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -6489,6 +6585,7 @@ export type Database = {
           p_items: Json
           p_nombre: string
           p_slug: string
+          p_token?: string
         }
         Returns: Json
       }
