@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle2, Minus, Plus, ShoppingBag, SlidersHorizontal, Trash2 } from "lucide-react";
+import { CheckCircle2, Minus, Plus, ShoppingBag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
-  FILTROS_VACIOS, RANGOS_PRECIO, UMBRAL_FILTROS, emailValido, filtrarProductos, hayFiltros, mensajePedidoRegistrado,
+  FILTROS_VACIOS, RANGOS_PRECIO, UMBRAL_FILTROS, emailValido, filtrarProductos, nFiltros, mensajePedidoRegistrado,
   normalizarCelular, opcionesFiltros, waNumero, type FiltrosPublicos, type OrdenPublico, type PedidoRegistrado,
 } from "@/lib/catalogo-publico";
 import {
@@ -26,7 +29,7 @@ import logo from "@/assets/monastery-logo-white.png";
 
 type Talla = { sku: string; talla: string; disponible: number; ultimas: boolean };
 type Prod = {
-  product_id: string; nombre: string; color: string | null; imagen: string | null; precio: number; precio_antes: number | null;
+  product_id: string; nombre: string; color: string | null; color_hex?: string | null; imagen: string | null; precio: number; precio_antes: number | null;
   pct_descuento: number | null; categoria?: string | null; genero?: string | null; disponible: number; agotado: boolean; ultimas_unidades: boolean; vendidas_24h: number; vendidas_7d: number; tallas: Talla[];
 };
 type Resp = { estado: "activo" | "vencido" | "no_existe"; titulo?: string; expira_en?: string; whatsapp?: string; productos?: Prod[]; total?: number; agotados?: number };
@@ -182,7 +185,7 @@ export default function CatalogoPublicoPage() {
             </Button>
           </div>
         )}
-        {conFiltros && <BarraFiltros f={filtros} setF={setFiltros} opciones={opciones} total={productos.length} />}
+        {conFiltros && <BarraFiltros f={filtros} setF={setFiltros} opciones={opciones} todos={todos} total={productos.length} />}
         {conFiltros && productos.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No hay productos con esos filtros</p>}
         <div className={cn("grid grid-cols-2 gap-3", pedido.length > 0 && "pb-24")}>
           {productos.map((p) => <Tarjeta key={p.product_id} p={p} onAgregar={(talla) => agregar(p, talla)} />)}
@@ -306,36 +309,38 @@ function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado }:
   );
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={on}
-      className={cn("whitespace-nowrap rounded-full border px-3 py-1 text-xs", on ? "border-foreground bg-foreground text-background" : "border-border bg-background")}>
-      {children}
-    </button>
-  );
-}
+type Opciones = ReturnType<typeof opcionesFiltros>;
+type ClaveFiltro = "categorias" | "tallas" | "colores" | "precios";
+const CLARO = /^#?(f|e|d)[0-9a-f](f|e|d)[0-9a-f](f|e|d)[0-9a-f]$/i;
 
-function BarraFiltros({ f, setF, opciones, total }: {
-  f: FiltrosPublicos; setF: (f: FiltrosPublicos) => void; total: number;
-  opciones: { categorias: string[]; tallas: string[]; colores: string[]; generos: string[] };
+function BarraFiltros({ f, setF, opciones, todos, total }: {
+  f: FiltrosPublicos; setF: (f: FiltrosPublicos) => void; opciones: Opciones; todos: Prod[]; total: number;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const toggle = <K extends "categorias" | "tallas" | "colores" | "generos" | "precios">(k: K, v: FiltrosPublicos[K][number]) => {
-    const arr = f[k] as string[];
-    setF({ ...f, [k]: arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v] });
+  const [borrador, setBorrador] = useState<FiltrosPublicos>(f);
+  const movil = useIsMobile();
+  const n = nFiltros(f);
+  const nBorrador = useMemo(() => filtrarProductos(todos, borrador).length, [todos, borrador]);
+  const abrir = () => { setBorrador(f); setAbierto(true); };
+  const toggle = (k: ClaveFiltro, v: string) => {
+    const arr = borrador[k] as string[];
+    setBorrador({ ...borrador, [k]: arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v] });
   };
-  const n = f.categorias.length + f.tallas.length + f.colores.length + f.generos.length + f.precios.length;
-  const grupo = (titulo: string, items: { v: string; label: string; on: boolean; k: "categorias" | "tallas" | "colores" | "generos" | "precios" }[]) =>
-    items.length > 0 && (
-      <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-muted-foreground">{titulo}</p>
-        <div className="flex flex-wrap gap-1.5">{items.map((i) => <Chip key={i.v} on={i.on} onClick={() => toggle(i.k, i.v as never)}>{i.label}</Chip>)}</div>
-      </div>
-    );
+  const quitar = (k: ClaveFiltro, v: string) => setF({ ...f, [k]: (f[k] as string[]).filter((x) => x !== v) });
+  const etiquetaPrecio = (id: string) => RANGOS_PRECIO.find((r) => r.id === id)?.label ?? id;
+  const activos: { k: ClaveFiltro; v: string; label: string }[] = [
+    ...f.categorias.map((v) => ({ k: "categorias" as const, v, label: v })),
+    ...f.tallas.map((v) => ({ k: "tallas" as const, v, label: `Talla ${v}` })),
+    ...f.colores.map((v) => ({ k: "colores" as const, v, label: v })),
+    ...f.precios.map((v) => ({ k: "precios" as const, v, label: etiquetaPrecio(v) })),
+  ];
+  const sel = (k: ClaveFiltro) => (borrador[k] as string[]).length;
+  const tituloSeccion = (t: string, k: ClaveFiltro) => <span>{t}{sel(k) > 0 && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({sel(k)})</span>}</span>;
+
   return (
     <div className="sticky top-9 z-[5] -mx-3 mb-3 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto}>
+        <Button variant="outline" size="sm" onClick={abrir}>
           <SlidersHorizontal className="mr-1 h-4 w-4" />Filtrar{n > 0 ? ` · ${n}` : ""}
         </Button>
         <select aria-label="Orden" value={f.orden} onChange={(e) => setF({ ...f, orden: e.target.value as OrdenPublico })}
@@ -344,20 +349,111 @@ function BarraFiltros({ f, setF, opciones, total }: {
           <option value="precio">Menor precio</option>
           <option value="descuento">Mayor descuento</option>
         </select>
-        <span className="ml-auto text-xs text-muted-foreground">{total} productos</span>
+        <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{total} productos</span>
       </div>
-      {abierto && (
-        <div className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto pb-1">
-          {grupo("Categoría", opciones.categorias.map((v) => ({ v, label: v, on: f.categorias.includes(v), k: "categorias" })))}
-          {grupo("Talla", opciones.tallas.map((v) => ({ v, label: v, on: f.tallas.includes(v), k: "tallas" })))}
-          {grupo("Color", opciones.colores.map((v) => ({ v, label: v, on: f.colores.includes(v), k: "colores" })))}
-          {opciones.generos.length > 1 && grupo("Género", opciones.generos.map((v) => ({ v, label: v, on: f.generos.includes(v), k: "generos" })))}
-          {grupo("Precio", RANGOS_PRECIO.map((r) => ({ v: r.id, label: r.label, on: f.precios.includes(r.id), k: "precios" })))}
+      {activos.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {activos.map((a) => (
+            <button key={a.k + a.v} type="button" onClick={() => quitar(a.k, a.v)} aria-label={`Quitar ${a.label}`}
+              className="inline-flex items-center gap-1 rounded-full border border-foreground px-2.5 py-0.5 text-xs">
+              {a.label}<X className="h-3 w-3" />
+            </button>
+          ))}
+          <button type="button" className="ml-1 text-xs font-medium underline" onClick={() => setF({ ...FILTROS_VACIOS, orden: f.orden })}>Limpiar</button>
         </div>
       )}
-      {hayFiltros(f) && (
-        <button type="button" className="mt-2 text-xs font-medium underline" onClick={() => setF({ ...FILTROS_VACIOS, orden: f.orden })}>Limpiar filtros</button>
-      )}
+
+      <Sheet open={abierto} onOpenChange={setAbierto}>
+        <SheetContent side={movil ? "bottom" : "right"}
+          className={cn("flex flex-col gap-0 p-0", movil ? "h-[90vh] rounded-t-xl" : "w-[380px] sm:max-w-[380px]")}>
+          <SheetHeader className="border-b border-border px-4 py-3 text-left">
+            <SheetTitle>Filtrar</SheetTitle>
+            <SheetDescription className="sr-only">Elige los filtros del catálogo.</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-4">
+            <Accordion type="multiple" defaultValue={["categorias"]}>
+              {opciones.categorias.length > 0 && (
+                <AccordionItem value="categorias">
+                  <AccordionTrigger className="text-sm">{tituloSeccion("Categoría", "categorias")}</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-0.5">
+                      {opciones.categorias.map((o) => (
+                        <label key={o.v} className="flex cursor-pointer items-center gap-3 rounded px-1 py-1.5 text-sm hover:bg-muted">
+                          <Checkbox checked={borrador.categorias.includes(o.v)} onCheckedChange={() => toggle("categorias", o.v)} />
+                          <span className="flex-1">{o.v}</span>
+                          <span className="text-xs text-muted-foreground">{o.n}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              {opciones.tallas.length > 0 && (
+                <AccordionItem value="tallas">
+                  <AccordionTrigger className="text-sm">{tituloSeccion("Talla", "tallas")}</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="flex flex-wrap gap-2">
+                      {opciones.tallas.map((t) => {
+                        const on = borrador.tallas.includes(t);
+                        return (
+                          <button key={t} type="button" aria-pressed={on} onClick={() => toggle("tallas", t)}
+                            className={cn("h-10 min-w-10 rounded border px-2 text-sm", on ? "border-foreground bg-foreground text-background" : "border-border")}>
+                            {t}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              {opciones.colores.length > 0 && (
+                <AccordionItem value="colores">
+                  <AccordionTrigger className="text-sm">{tituloSeccion("Color", "colores")}</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+                      {opciones.colores.map((o) => {
+                        const on = borrador.colores.includes(o.v);
+                        const claro = !o.hex || CLARO.test(o.hex) || o.hex.toUpperCase() === "#FFFFFF";
+                        return (
+                          <button key={o.v} type="button" aria-pressed={on} onClick={() => toggle("colores", o.v)} className="flex flex-col items-center gap-1 text-[11px]">
+                            <span className={cn("rounded-full p-0.5 ring-offset-background", on ? "ring-2 ring-foreground ring-offset-1" : "")}>
+                              <span className={cn("block h-7 w-7 rounded-full", claro ? "border border-border" : "")}
+                                style={{ background: o.hex ?? "hsl(var(--muted))" }} />
+                            </span>
+                            <span className={cn("text-center leading-tight", on && "font-semibold")}>{o.v}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              {opciones.precios.length > 0 && (
+                <AccordionItem value="precios">
+                  <AccordionTrigger className="text-sm">{tituloSeccion("Precio", "precios")}</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-0.5">
+                      {opciones.precios.map((o) => (
+                        <label key={o.v} className="flex cursor-pointer items-center gap-3 rounded px-1 py-1.5 text-sm hover:bg-muted">
+                          <Checkbox checked={borrador.precios.includes(o.v)} onCheckedChange={() => toggle("precios", o.v)} />
+                          <span className="flex-1">{o.label}</span>
+                          <span className="text-xs text-muted-foreground">{o.n}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+            </Accordion>
+          </div>
+          <div className="flex items-center gap-3 border-t border-border px-4 py-3">
+            <button type="button" className="text-sm font-medium underline" onClick={() => setBorrador({ ...FILTROS_VACIOS, orden: f.orden })}>Limpiar</button>
+            <Button className="flex-1" onClick={() => { setF({ ...borrador, orden: f.orden }); setAbierto(false); }}>
+              Ver {nBorrador} productos
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

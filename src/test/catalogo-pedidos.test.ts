@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { categoriaPublica, filtrarProductos, FILTROS_VACIOS, mensajePedidoRegistrado, normalizarCelular, waNumero, opcionesFiltros } from "@/lib/catalogo-publico";
+import { categoriaPublica, familiaColor, filtrarProductos, FILTROS_VACIOS, mensajePedidoRegistrado, normalizarCelular, waNumero, opcionesFiltros } from "@/lib/catalogo-publico";
 import { adminUrlDraft, filtrarPedidos, textoCambio } from "@/lib/catalogo-pedidos";
 
 describe("catálogo público", () => {
-  it("categoría sin MEN/WOMEN en título", () => {
-    expect(categoriaPublica("CROP TOP WOMEN")).toBe("Crop Top");
-    expect(categoriaPublica("JEAN MEN")).toBe("Jean");
+  it("categoría en español y mayúsculas, sin género", () => {
+    expect(categoriaPublica("CROP TOP WOMEN")).toBe("CROP TOPS");
+    expect(categoriaPublica("JEAN MEN")).toBe("JEANS");
+    expect(categoriaPublica("T-SHIRT OVERSIZED UNISEX")).toBe("CAMISETAS OVERSIZED");
+    expect(categoriaPublica("Kimono women")).toBe("KIMONO");
+  });
+  it("color por familia en español; otros en título", () => {
+    expect(familiaColor("CINDER")?.nombre).toBe("Negro");
+    expect(familiaColor("rose quartz")?.nombre).toBe("Rosado");
+    expect(familiaColor("DEEP OCEAN")).toEqual({ nombre: "Deep Ocean", hex: null, otros: true });
+  });
+  it("filtros: OR dentro de sección, AND entre secciones", () => {
+    const ps = [
+      { product_id: "1", nombre: "a", color: "BLACK", categoria: "T-SHIRT MEN", precio: 90000, pct_descuento: 0, tallas: [] },
+      { product_id: "2", nombre: "b", color: "WHITE", categoria: "POLO MEN", precio: 90000, pct_descuento: 0, tallas: [] },
+      { product_id: "3", nombre: "c", color: "BLACK", categoria: "POLO MEN", precio: 250000, pct_descuento: 0, tallas: [] },
+    ];
+    expect(filtrarProductos(ps, { ...FILTROS_VACIOS, categorias: ["CAMISETAS", "POLOS"], colores: ["Negro"] }).map((p) => p.product_id)).toEqual(["1", "3"]);
+    expect(opcionesFiltros(ps).categorias).toEqual([{ v: "POLOS", n: 2 }, { v: "CAMISETAS", n: 1 }]);
+    expect(opcionesFiltros(ps).precios.map((r) => r.v)).toEqual(["menos100", "200a300"]);
   });
   it("celular: 10 dígitos empezando por 3, acepta espacios y +57", () => {
     expect(normalizarCelular("300 123 4567")).toBe("3001234567");
@@ -26,9 +43,9 @@ describe("catálogo público", () => {
     expect(o.tallas).toEqual(["XS", "L", "32"]);
   });
   it("rango de precio y orden menor precio", () => {
-    const ps = [100000, 200000, 300000].map((precio, i) => ({ product_id: String(i), nombre: "x", color: null, precio, pct_descuento: 0, tallas: [] }));
-    expect(filtrarProductos(ps, { ...FILTROS_VACIOS, precios: ["150a250"] }).map((p) => p.precio)).toEqual([200000]);
-    expect(filtrarProductos([...ps].reverse(), { ...FILTROS_VACIOS, orden: "precio" }).map((p) => p.precio)).toEqual([100000, 200000, 300000]);
+    const ps = [90000, 150000, 350000].map((precio, i) => ({ product_id: String(i), nombre: "x", color: null, precio, pct_descuento: 0, tallas: [] }));
+    expect(filtrarProductos(ps, { ...FILTROS_VACIOS, precios: ["100a200"] }).map((p) => p.precio)).toEqual([150000]);
+    expect(filtrarProductos([...ps].reverse(), { ...FILTROS_VACIOS, orden: "precio" }).map((p) => p.precio)).toEqual([90000, 150000, 350000]);
   });
   it("mensaje usa items y total del RPC", () => {
     const m = mensajePedidoRegistrado({ consecutivo: "CP-1", total: 300000, whatsapp: "", ajustados: 0,
