@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { CheckCircle2, Minus, Plus, ShoppingBag, SlidersHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import {
+  FILTROS_VACIOS, RANGOS_PRECIO, UMBRAL_FILTROS, emailValido, filtrarProductos, hayFiltros, mensajePedidoRegistrado,
+  normalizarCelular, opcionesFiltros, waNumero, type FiltrosPublicos, type OrdenPublico, type PedidoRegistrado,
+} from "@/lib/catalogo-publico";
 import {
   agregarProductoAlPedido,
   cambiarCantidadPedido,
-  catalogoPublicoUrl,
   formatCOP,
-  mensajePedidoWhatsApp,
   totalPedido,
   unidadesPedido,
   type PedidoItem,
@@ -22,7 +27,7 @@ import logo from "@/assets/monastery-logo-white.png";
 type Talla = { sku: string; talla: string; disponible: number; ultimas: boolean };
 type Prod = {
   product_id: string; nombre: string; color: string | null; imagen: string | null; precio: number; precio_antes: number | null;
-  pct_descuento: number | null; disponible: number; agotado: boolean; ultimas_unidades: boolean; vendidas_24h: number; vendidas_7d: number; tallas: Talla[];
+  pct_descuento: number | null; categoria?: string | null; genero?: string | null; disponible: number; agotado: boolean; ultimas_unidades: boolean; vendidas_24h: number; vendidas_7d: number; tallas: Talla[];
 };
 type Resp = { estado: "activo" | "vencido" | "no_existe"; titulo?: string; expira_en?: string; whatsapp?: string; productos?: Prod[]; total?: number; agotados?: number };
 
@@ -68,6 +73,9 @@ export default function CatalogoPublicoPage() {
   const [ahora, setAhora] = useState(Date.now());
   const [pedido, setPedido] = useState<PedidoItem[]>(() => leerPedidoLocal(slug));
   const [pedidoAbierto, setPedidoAbierto] = useState(false);
+  const [filtros, setFiltros] = useState<FiltrosPublicos>(FILTROS_VACIOS);
+  const [formAbierto, setFormAbierto] = useState(false);
+  const [enviado, setEnviado] = useState<{ r: PedidoRegistrado; url: string } | null>(null);
 
   useEffect(() => {
     document.title = "Catálogo Monastery";
@@ -80,10 +88,10 @@ export default function CatalogoPublicoPage() {
     try { localStorage.setItem(`pedido_catalogo_${slug}`, JSON.stringify(pedido)); } catch { /* El pedido sigue disponible durante esta visita. */ }
   }, [pedido, slug]);
 
-  const productos = useMemo(() => {
-    const ps = d?.productos ?? [];
-    return [...ps.filter((p) => !p.agotado), ...ps.filter((p) => p.agotado)];
-  }, [d]);
+  const todos = useMemo(() => d?.productos ?? [], [d]);
+  const conFiltros = todos.length > UMBRAL_FILTROS;
+  const opciones = useMemo(() => opcionesFiltros(todos), [todos]);
+  const productos = useMemo(() => filtrarProductos(todos, conFiltros ? filtros : FILTROS_VACIOS), [todos, filtros, conFiltros]);
   const disponibilidad = useMemo(() => new Map(
     (d?.productos ?? []).flatMap((p) => p.tallas.map((t) => [t.sku, Number(t.disponible) || 0] as const)),
   ), [d]);
@@ -140,10 +148,17 @@ export default function CatalogoPublicoPage() {
 
   const ms = new Date(d.expira_en!).getTime() - ahora;
   const total = totalPedido(pedido);
-  const enviarPedido = () => {
+  const enviarPedido = () => { setPedidoAbierto(false); setFormAbierto(true); };
+  const registrado = (r: PedidoRegistrado, cliente: string) => {
     supabase.rpc("catalogo_publico_clic", { p_slug: slug }).then(() => undefined, () => undefined);
-    const mensaje = mensajePedidoWhatsApp(pedido, catalogoPublicoUrl(slug));
-    window.open(waUrl(d.whatsapp, mensaje), "_blank", "noopener,noreferrer");
+    const url = `https://wa.me/${waNumero(r.whatsapp || d.whatsapp)}?text=${encodeURIComponent(mensajePedidoRegistrado(r, cliente))}`;
+    setEnviado({ r, url });
+    setFormAbierto(false);
+    setPedido([]);
+    if (Number(r.ajustados) > 0) {
+      toast.warning("Algunas tallas tenían menos unidades disponibles; ajustamos las cantidades.");
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -159,6 +174,16 @@ export default function CatalogoPublicoPage() {
             {d.agotados} productos de este catálogo ya se agotaron.
           </p>
         )}
+        {enviado && (
+          <div className="mb-3 rounded-lg border border-success bg-success/10 p-3 text-center">
+            <p className="flex items-center justify-center gap-2 text-sm font-semibold"><CheckCircle2 className="h-4 w-4 text-success" />Pedido {enviado.r.consecutivo} enviado</p>
+            <Button asChild size="sm" className="mt-2 bg-success text-success-foreground hover:bg-success/90">
+              <a href={enviado.url} target="_blank" rel="noreferrer">Abrir WhatsApp de nuevo</a>
+            </Button>
+          </div>
+        )}
+        {conFiltros && <BarraFiltros f={filtros} setF={setFiltros} opciones={opciones} total={productos.length} />}
+        {conFiltros && productos.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No hay productos con esos filtros</p>}
         <div className={cn("grid grid-cols-2 gap-3", pedido.length > 0 && "pb-24")}>
           {productos.map((p) => <Tarjeta key={p.product_id} p={p} onAgregar={(talla) => agregar(p, talla)} />)}
         </div>
@@ -214,12 +239,124 @@ export default function CatalogoPublicoPage() {
                 <span>Total</span><span>{formatCOP(total)}</span>
               </div>
               <Button className="w-full bg-success text-success-foreground hover:bg-success/90" size="lg" onClick={enviarPedido}>
-                Enviar pedido por WhatsApp
+                Enviar pedido
               </Button>
               <Button variant="outline" className="mt-2 w-full" onClick={() => setPedidoAbierto(false)}>Seguir comprando</Button>
             </SheetContent>
           </Sheet>
         </>
+      )}
+      <FormularioPedido abierto={formAbierto} onOpenChange={setFormAbierto} slug={slug} pedido={pedido} onRegistrado={registrado} />
+    </div>
+  );
+}
+
+function FormularioPedido({ abierto, onOpenChange, slug, pedido, onRegistrado }: {
+  abierto: boolean; onOpenChange: (v: boolean) => void; slug: string; pedido: PedidoItem[];
+  onRegistrado: (r: PedidoRegistrado, cliente: string) => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
+  const [cel, setCel] = useState("");
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [enviando, setEnviando] = useState(false);
+  const confirmar = async () => {
+    const n = nombre.trim().slice(0, 120);
+    const celular = normalizarCelular(cel);
+    const e: Record<string, string> = {};
+    if (!n) e.nombre = "Escribe tu nombre completo";
+    if (!emailValido(email) || email.length > 255) e.email = "Escribe un correo válido";
+    if (!celular) e.cel = "Celular de 10 dígitos que empiece por 3";
+    setErrores(e);
+    if (Object.keys(e).length || !celular || enviando) return;
+    setEnviando(true);
+    const { data, error } = await supabase.rpc("catalogo_pedido_registrar", {
+      p_slug: slug, p_nombre: n, p_email: email.trim(), p_celular: celular,
+      p_items: pedido.map((i) => ({ sku: i.sku, cantidad: i.cantidad })),
+    });
+    setEnviando(false);
+    if (error) { toast.error(error.message); return; }
+    onRegistrado(data as unknown as PedidoRegistrado, n);
+  };
+  return (
+    <Dialog open={abierto} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Enviar pedido</DialogTitle>
+          <DialogDescription>Una asesora te contactará por WhatsApp para confirmar la dirección y el método de pago.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1"><Label htmlFor="pp-nombre">Nombre completo</Label>
+            <Input id="pp-nombre" value={nombre} maxLength={120} onChange={(ev) => setNombre(ev.target.value)} autoComplete="name" />
+            {errores.nombre && <p className="text-xs text-destructive">{errores.nombre}</p>}</div>
+          <div className="space-y-1"><Label htmlFor="pp-email">Correo</Label>
+            <Input id="pp-email" type="email" value={email} maxLength={255} onChange={(ev) => setEmail(ev.target.value)} autoComplete="email" />
+            {errores.email && <p className="text-xs text-destructive">{errores.email}</p>}</div>
+          <div className="space-y-1"><Label htmlFor="pp-cel">Celular</Label>
+            <Input id="pp-cel" type="tel" inputMode="tel" value={cel} maxLength={20} placeholder="300 123 4567" onChange={(ev) => setCel(ev.target.value)} autoComplete="tel" />
+            {errores.cel && <p className="text-xs text-destructive">{errores.cel}</p>}</div>
+        </div>
+        <DialogFooter>
+          <Button className="w-full bg-success text-success-foreground hover:bg-success/90" disabled={enviando} onClick={confirmar}>
+            {enviando ? "Enviando…" : "Confirmar pedido"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on}
+      className={cn("whitespace-nowrap rounded-full border px-3 py-1 text-xs", on ? "border-foreground bg-foreground text-background" : "border-border bg-background")}>
+      {children}
+    </button>
+  );
+}
+
+function BarraFiltros({ f, setF, opciones, total }: {
+  f: FiltrosPublicos; setF: (f: FiltrosPublicos) => void; total: number;
+  opciones: { categorias: string[]; tallas: string[]; colores: string[]; generos: string[] };
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const toggle = <K extends "categorias" | "tallas" | "colores" | "generos" | "precios">(k: K, v: FiltrosPublicos[K][number]) => {
+    const arr = f[k] as string[];
+    setF({ ...f, [k]: arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v] });
+  };
+  const n = f.categorias.length + f.tallas.length + f.colores.length + f.generos.length + f.precios.length;
+  const grupo = (titulo: string, items: { v: string; label: string; on: boolean; k: "categorias" | "tallas" | "colores" | "generos" | "precios" }[]) =>
+    items.length > 0 && (
+      <div className="space-y-1.5">
+        <p className="text-xs font-semibold text-muted-foreground">{titulo}</p>
+        <div className="flex flex-wrap gap-1.5">{items.map((i) => <Chip key={i.v} on={i.on} onClick={() => toggle(i.k, i.v as never)}>{i.label}</Chip>)}</div>
+      </div>
+    );
+  return (
+    <div className="sticky top-9 z-[5] -mx-3 mb-3 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto}>
+          <SlidersHorizontal className="mr-1 h-4 w-4" />Filtrar{n > 0 ? ` · ${n}` : ""}
+        </Button>
+        <select aria-label="Orden" value={f.orden} onChange={(e) => setF({ ...f, orden: e.target.value as OrdenPublico })}
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+          <option value="vendidos">Más vendidos</option>
+          <option value="precio">Menor precio</option>
+          <option value="descuento">Mayor descuento</option>
+        </select>
+        <span className="ml-auto text-xs text-muted-foreground">{total} productos</span>
+      </div>
+      {abierto && (
+        <div className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto pb-1">
+          {grupo("Categoría", opciones.categorias.map((v) => ({ v, label: v, on: f.categorias.includes(v), k: "categorias" })))}
+          {grupo("Talla", opciones.tallas.map((v) => ({ v, label: v, on: f.tallas.includes(v), k: "tallas" })))}
+          {grupo("Color", opciones.colores.map((v) => ({ v, label: v, on: f.colores.includes(v), k: "colores" })))}
+          {opciones.generos.length > 1 && grupo("Género", opciones.generos.map((v) => ({ v, label: v, on: f.generos.includes(v), k: "generos" })))}
+          {grupo("Precio", RANGOS_PRECIO.map((r) => ({ v: r.id, label: r.label, on: f.precios.includes(r.id), k: "precios" })))}
+        </div>
+      )}
+      {hayFiltros(f) && (
+        <button type="button" className="mt-2 text-xs font-medium underline" onClick={() => setF({ ...FILTROS_VACIOS, orden: f.orden })}>Limpiar filtros</button>
       )}
     </div>
   );

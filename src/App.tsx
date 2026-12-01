@@ -41,6 +41,7 @@ import DescuentosTiendasPage from "./pages/DescuentosTiendas";
 import CatalogoPage from "./pages/Catalogo";
 import CatalogoShowroomPage from "./pages/CatalogoShowroom";
 import CatalogoPublicoPage from "./pages/CatalogoPublico";
+import CatalogoPedidosPage from "./pages/CatalogoPedidos";
 import BfLivePage from "./pages/BfLive";
 import ComisionesPage from "./pages/Comisiones";
 import VendedoresPage from "./pages/Vendedores";
@@ -136,6 +137,7 @@ const App = () => (
           <Route path="/cierre-coleccion" element={<Guard module="dashboards.cierre_colecciones" action="view"><CierreColeccionPage /></Guard>} />
           <Route path="/descuentos-tiendas" element={<Guard module="comercial.descuentos_tiendas" action="view"><DescuentosTiendasPage /></Guard>} />
           <Route path="/catalogo" element={<Guard module="comercial.catalogo" action="view"><CatalogoPage /></Guard>} />
+          <Route path="/catalogo/pedidos" element={<Guard module="comercial.catalogo" action="view"><CatalogoPedidosPage /></Guard>} />
           <Route path="/catalogo-showroom" element={<Guard module="comercial.catalogo" action="view"><CatalogoShowroomPage /></Guard>} />
           <Route path="/ventas-vivo" element={<ProtectedRoute><BfLivePage /></ProtectedRoute>} />
           <Route path="/bf-live" element={<Navigate to="/ventas-vivo" replace />} />

@@ -1,5 +1,7 @@
 import { useState, useMemo } from "react";
-import { Radio } from "lucide-react";
+import { Radio, ShoppingBag } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
 import { LineChart, BarChart3, TrendingUp, ArrowLeftRight, Package, Tag, Layers, Target, Zap, Trophy, Archive, Users, Calculator, UserCog, Briefcase, ChevronDown, Settings, MapPin, Upload, LogOut, Truck, Shield, Store, Banknote, LayoutDashboard, CreditCard, MessageCircle, AlertTriangle, RefreshCw, Sparkles, Search, LayoutGrid, TrendingDown, Globe, Gauge, ScatterChart, Siren, Database, Split, Activity, Scale, HeartPulse, FileText, Tags, Handshake, Percent } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -91,8 +93,9 @@ const inventarioItems: NavItem[] = [inventariosItem];
 const reporteRebajasItem: NavItem = { title: "Reporte de Rebajas", url: "/reporte-rebajas", icon: Tag, description: "Productos con precio de catálogo rebajado", module: "dashboards.inventario_salud", action: "view" };
 
 const catalogoItem: NavItem = { title: "Catálogo", url: "/catalogo", icon: LayoutGrid, description: "Fichas para WhatsApp y stock", module: "comercial.catalogo", action: "view" };
+const catalogoPedidosItem: NavItem = { title: "Pedidos de catálogo", url: "/catalogo/pedidos", icon: ShoppingBag, description: "Pedidos de clientes desde catálogos", module: "comercial.catalogo", action: "view" };
 const catalogoShowroomItem: NavItem = { title: "Catálogo Showroom", url: "/catalogo-showroom", icon: Store, description: "Precios e inventario de Showroom", module: "comercial.catalogo", action: "view" };
-const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem, catalogoShowroomItem];
+const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem, catalogoPedidosItem, catalogoShowroomItem];
 
 const alertasDistribucionItem: NavItem = {
   title: "Alertas de distribución",
@@ -229,6 +232,18 @@ export function AppSidebar() {
     }
   };
 
+  const verPedidosCatalogo = visibleHerramientas.some((i) => i.url === catalogoPedidosItem.url);
+  const { data: pedidosNuevos } = useQuery({
+    queryKey: ["catalogo_pedidos_nuevos"],
+    enabled: verPedidosCatalogo,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { count, error } = await supabase.from("catalogo_pedidos").select("id", { count: "exact", head: true }).eq("estado", "nuevo");
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+
   const renderItem = (item: NavItem, indent: boolean | number = false) => {
     const level = typeof indent === "number" ? indent : indent ? 1 : 0;
     const isActive = location.pathname === item.url;
@@ -247,6 +262,9 @@ export function AppSidebar() {
           >
             <item.icon className="h-[18px] w-[18px] shrink-0" />
             <span className="text-sm leading-tight truncate">{item.title}</span>
+            {item.url === catalogoPedidosItem.url && (pedidosNuevos ?? 0) > 0 && (
+              <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{pedidosNuevos}</span>
+            )}
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
