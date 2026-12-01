@@ -10,12 +10,17 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { formatCOP } from "@/lib/catalogo";
 import {
   ESTADOS_PEDIDO, adminUrlDraft, esEnlacePersonal, filtrarPedidos, textoCambio, unidadesItems,
   type CambioDraft, type EstadoPedido, type ItemPedido, type PedidoCatalogo,
 } from "@/lib/catalogo-pedidos";
+
+// Poner en true para reactivar "Copiar link de pago" y "Marcar pagado".
+export const PAGOS_CATALOGO_HABILITADO = false;
+const AVISO_PAGOS = "Temporalmente deshabilitado";
 
 const fechaBogota = (iso: string) => new Date(iso).toLocaleString("es-CO", {
   timeZone: "America/Bogota", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
@@ -217,8 +222,24 @@ function Detalle({ pedido, onClose, onCambio }: { pedido: PedidoCatalogo | null;
                   <>
                     {(draft?.nombre || pedido.shopify_draft_name) && <p className="w-full text-xs text-muted-foreground">Draft {draft?.nombre ?? pedido.shopify_draft_name}</p>}
                     {adminUrl && <Button variant="outline" asChild><a href={adminUrl} target="_blank" rel="noreferrer"><ExternalLink className="mr-1 h-4 w-4" />Abrir en Shopify</a></Button>}
-                    <Button variant="outline" onClick={() => copiar(invoice)}><Copy className="mr-1 h-4 w-4" />Copiar link de pago</Button>
-                    {pedido.estado === "draft_creado" && <Button disabled={ocupado} onClick={() => cambiarEstado("pagado")}>Marcar pagado</Button>}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button variant="outline" disabled={!PAGOS_CATALOGO_HABILITADO} onClick={() => copiar(invoice)}><Copy className="mr-1 h-4 w-4" />Copiar link de pago</Button>
+                        </span>
+                      </TooltipTrigger>
+                      {!PAGOS_CATALOGO_HABILITADO && <TooltipContent>{AVISO_PAGOS}</TooltipContent>}
+                    </Tooltip>
+                    {pedido.estado === "draft_creado" && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex">
+                            <Button disabled={ocupado || !PAGOS_CATALOGO_HABILITADO} onClick={() => cambiarEstado("pagado")}>Marcar pagado</Button>
+                          </span>
+                        </TooltipTrigger>
+                        {!PAGOS_CATALOGO_HABILITADO && <TooltipContent>{AVISO_PAGOS}</TooltipContent>}
+                      </Tooltip>
+                    )}
                   </>
                 )}
                 {(pedido.estado === "nuevo" || pedido.estado === "draft_creado") && !descartando && (
