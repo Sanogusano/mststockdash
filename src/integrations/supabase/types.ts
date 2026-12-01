@@ -776,6 +776,33 @@ export type Database = {
         }
         Relationships: []
       }
+      catalogo_asesora_etiqueta: {
+        Row: {
+          actualizado_en: string
+          etiqueta: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          etiqueta: string
+          user_id: string
+        }
+        Update: {
+          actualizado_en?: string
+          etiqueta?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_asesora_etiqueta_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "v_usuarios_gestion"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       catalogo_carritos: {
         Row: {
           actualizado_en: string
