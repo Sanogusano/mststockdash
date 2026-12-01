@@ -841,6 +841,72 @@ export type Database = {
         }
         Relationships: []
       }
+      catalogo_pedidos: {
+        Row: {
+          actualizado_en: string
+          asesora: string | null
+          cliente_celular: string
+          cliente_email: string
+          cliente_nombre: string
+          consecutivo: string
+          creado_en: string
+          estado: string
+          id: number
+          items: NonNullable<Json>
+          notas: string | null
+          shopify_draft_id: string | null
+          shopify_draft_name: string | null
+          shopify_invoice_url: string | null
+          slug: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          asesora?: string | null
+          cliente_celular: string
+          cliente_email: string
+          cliente_nombre: string
+          consecutivo?: string
+          creado_en?: string
+          estado?: string
+          id?: number
+          items: NonNullable<Json>
+          notas?: string | null
+          shopify_draft_id?: string | null
+          shopify_draft_name?: string | null
+          shopify_invoice_url?: string | null
+          slug: string
+          total: number
+        }
+        Update: {
+          actualizado_en?: string
+          asesora?: string | null
+          cliente_celular?: string
+          cliente_email?: string
+          cliente_nombre?: string
+          consecutivo?: string
+          creado_en?: string
+          estado?: string
+          id?: number
+          items?: NonNullable<Json>
+          notas?: string | null
+          shopify_draft_id?: string | null
+          shopify_draft_name?: string | null
+          shopify_invoice_url?: string | null
+          slug?: string
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_pedidos_slug_fkey"
+            columns: ["slug"]
+            isOneToOne: false
+            referencedRelation: "catalogo_compartido"
+            referencedColumns: ["slug"]
+          },
+        ]
+      }
       catalogo_stock_guayabal: {
         Row: {
           actualizado_en: string
@@ -6412,6 +6478,20 @@ export type Database = {
         Returns: string
       }
       catalogo_norm_color: { Args: { t: string }; Returns: string }
+      catalogo_pedido_estado: {
+        Args: { p_estado: string; p_id: number; p_notas?: string }
+        Returns: undefined
+      }
+      catalogo_pedido_registrar: {
+        Args: {
+          p_celular: string
+          p_email: string
+          p_items: Json
+          p_nombre: string
+          p_slug: string
+        }
+        Returns: Json
+      }
       catalogo_productos: {
         Args: {
           p_busqueda?: string
