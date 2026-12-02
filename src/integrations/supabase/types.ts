@@ -6161,6 +6161,7 @@ export type Database = {
           creado: string | null
           dias: number | null
           estado_ns: string | null
+          factura: string | null
           pedido: string | null
           skus: string | null
           so: string | null
