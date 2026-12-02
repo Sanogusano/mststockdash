@@ -18,12 +18,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  estaSinFactura,
+  etiquetaEstadoNs,
+  textoListaDespachados,
+} from "@/lib/netsuite-despachados";
 
 interface DespachadoRow {
   pedido: string;
   creado: string;
   so: string | null;
   estado_ns: string;
+  factura: string | null;
   dias: number;
   unidades: number;
   skus: string;
@@ -65,12 +71,7 @@ export function DespachadoSinFacturaCard() {
 
   async function copiarLista() {
     try {
-      const texto = rows
-        .map(
-          (r) =>
-            `Pedido ${r.pedido} – ${r.so ?? "Sin SO"} – ${r.estado_ns} – ${r.dias} días – ${r.unidades} uds`
-        )
-        .join("\n");
+      const texto = textoListaDespachados(rows);
       await navigator.clipboard.writeText(texto);
       toast.success("Lista copiada al portapapeles");
     } catch (e: any) {
@@ -97,12 +98,14 @@ export function DespachadoSinFacturaCard() {
           ) : (
             <PackageSearch className="h-4 w-4" />
           )}
-          Despachados en Shopify sin factura en NetSuite
+          Despachados sin ejecución de orden en NetSuite
         </CardTitle>
         <CardDescription>
-          Pedidos que el WMS despachó pero cuya factura no llegó a NetSuite. La
-          conciliación ya resta estas unidades del inventario; falta facturarlos
-          en NetSuite.
+          Pedidos que el WMS despachó y que tienen orden de venta (y en general
+          factura), pero sin ejecución de orden en NetSuite. La factura no
+          descuenta inventario: hasta que se registre la ejecución, NetSuite
+          muestra estas unidades como stock en Guayabal. La conciliación ya las
+          resta en Shopify.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -153,6 +156,7 @@ export function DespachadoSinFacturaCard() {
                     <th className="px-3 py-2">Pedido</th>
                     <th className="px-3 py-2">SO</th>
                     <th className="px-3 py-2">Estado NetSuite</th>
+                    <th className="px-3 py-2">Factura</th>
                     <th className="px-3 py-2">Creado</th>
                     <th className="px-3 py-2 text-right">Días</th>
                     <th className="px-3 py-2 text-right">Unidades</th>
@@ -166,7 +170,18 @@ export function DespachadoSinFacturaCard() {
                       <td className="px-3 py-2 text-xs font-mono">
                         {r.so ?? "—"}
                       </td>
-                      <td className="px-3 py-2 text-xs">{r.estado_ns}</td>
+                      <td className="px-3 py-2 text-xs">
+                        {etiquetaEstadoNs(r.estado_ns)}
+                      </td>
+                      <td className="px-3 py-2 text-xs font-mono">
+                        {estaSinFactura(r.factura) ? (
+                          <span className="font-medium text-destructive">
+                            Sin factura
+                          </span>
+                        ) : (
+                          r.factura
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-xs tabular-nums">
                         {fmtCreado(r.creado)}
                       </td>
