@@ -4817,6 +4817,43 @@ export type Database = {
         }
         Relationships: []
       }
+      traslados_salida_config_hist: {
+        Row: {
+          activo_desde_antes: string | null
+          activo_desde_despues: string | null
+          aplicacion: string | null
+          cambiado_en: string
+          id: number
+          modo_antes: string | null
+          modo_despues: string | null
+          rol_db: string | null
+          usuario: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activo_desde_antes?: string | null
+          activo_desde_despues?: string | null
+          aplicacion?: string | null
+          cambiado_en?: string
+          id?: number
+          modo_antes?: string | null
+          modo_despues?: string | null
+          rol_db?: string | null
+          usuario?: string | null
+        }
+        Update: {
+          activo_desde_antes?: string | null
+          activo_desde_despues?: string | null
+          aplicacion?: string | null
+          cambiado_en?: string
+          id?: number
+          modo_antes?: string | null
+          modo_despues?: string | null
+          rol_db?: string | null
+          usuario?: string | null
+        }
+        Relationships: []
+      }
       traslados_salida_guayabal: {
         Row: {
           actualizado_en: string
