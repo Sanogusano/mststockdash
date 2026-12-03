@@ -67,13 +67,17 @@ const loadedRow = (categoria: string) => ({
   primera_venta: "2026-08-01",
 });
 
-// Only CAP made it into the loaded ranking; T-SHIRT WOMEN exists in the catalog but not in the Top N.
+// Only CAP made it into the loaded ranking; POLO and T-SHIRT exist in the catalog but not in the Top N.
 const loaded = [loadedRow("CAP")];
+// categorias_disponibles returns one row per original category: the filter must use the
+// clean category (categoria_padre), without duplicates, empties or lines without sales.
 const catalog = [
-  { categoria: "CAP", tiene_venta: true },
-  { categoria: "POLO MEN", tiene_venta: true },
-  { categoria: "T-SHIRT WOMEN", tiene_venta: true },
-  { categoria: "SIN VENTA", tiene_venta: false },
+  { categoria: "CAP", categoria_padre: "CAP", tiene_venta: true },
+  { categoria: "POLO MEN", categoria_padre: "POLO", tiene_venta: true },
+  { categoria: "POLO WOMEN", categoria_padre: "POLO", tiene_venta: true },
+  { categoria: "T-SHIRT WOMEN", categoria_padre: "T-SHIRT", tiene_venta: true },
+  { categoria: "SIN CATEGORIA", categoria_padre: "", tiene_venta: true },
+  { categoria: "SIN VENTA", categoria_padre: "SIN VENTA", tiene_venta: false },
 ];
 
 const roots: Root[] = [];
@@ -120,9 +124,10 @@ describe("Desempeño de Productos — category filter list", () => {
     expect(calls.rpc).toHaveBeenCalledWith("categorias_disponibles", { p_dias: 90 });
     const options = categoryOptions(container);
     expect(options).toContain("Todas las categorías");
-    expect(options).toContain("T-SHIRT WOMEN");
-    expect(options).toContain("POLO MEN");
+    expect(options).toContain("T-SHIRT");
+    expect(options).toContain("POLO");
     expect(options).toContain("CAP");
+    expect(options).not.toContain("T-SHIRT WOMEN");
   });
 
   it("hides catalog lines without sales in the period", async () => {
@@ -133,7 +138,10 @@ describe("Desempeño de Productos — category filter list", () => {
 
     const options = categoryOptions(container);
     expect(options).not.toContain("SIN VENTA");
-    expect(options).toEqual(["Todas las categorías", "CAP", "POLO MEN", "T-SHIRT WOMEN"]);
+    expect(options).not.toContain("SIN CATEGORIA");
+    // "POLO" llega en dos filas del catálogo y debe aparecer una sola vez.
+    expect(options.filter(o => o === "POLO")).toHaveLength(1);
+    expect(options).toEqual(["Todas las categorías", "CAP", "POLO", "T-SHIRT"]);
   });
 
   it("loads the catalog once on open, not on every filter change", async () => {

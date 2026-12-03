@@ -270,12 +270,15 @@ export default function DesempenoProductosPage() {
       const { data: rows, error } = await supabase.rpc("categorias_disponibles", { p_dias: 90 });
       if (!active) return;
       if (!error) {
+        // La lista se arma con la categoría limpia (categoria_padre): una sola vez por
+        // categoría, sin vacíos y ordenada alfabéticamente.
         setCategories(
-          ((rows ?? []) as { categoria: string; tiene_venta: boolean }[])
-            .filter(r => r.tiene_venta === true)
-            .map(r => r.categoria)
-            .filter(Boolean)
-            .sort()
+          [...new Set(
+            ((rows ?? []) as { categoria_padre?: string | null; tiene_venta: boolean }[])
+              .filter(r => r.tiene_venta === true)
+              .map(r => (r.categoria_padre ?? "").trim())
+              .filter(Boolean)
+          )].sort()
         );
       }
     })();
