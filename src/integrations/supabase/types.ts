@@ -6386,6 +6386,10 @@ export type Database = {
         Returns: string
       }
       _col_upper_boundary: { Args: { p_hasta?: string }; Returns: string }
+      _incentivo_valor_tramo: {
+        Args: { p_param: Json; p_unidades: number }
+        Returns: number
+      }
       _latest_valid_snapshot_date: {
         Args: { min_variants?: number }
         Returns: string
