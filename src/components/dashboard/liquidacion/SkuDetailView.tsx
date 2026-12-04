@@ -59,7 +59,7 @@ export function SkuDetailView({ campana, rows, vendedorMap, locMap, locInfo }: P
       const nombre = isAsesor
         ? vendedorMap.get(id) ?? id ?? "—"
         : locMap.get(id) ?? id ?? "—";
-      return { id: r.id, refId: id, nombre, ...tiendaInfo(locInfo, r.location_id), unidades, meta, cumple_meta: r.cumple_meta, monto_ganado: r.monto_ganado ?? 0 };
+      return { id: r.id, refId: id, nombre, ...tiendaInfo(locInfo, r.location_id), unidades, meta, cumple_meta: r.cumple_meta, monto_ganado: r.monto_ganado ?? 0, unidades_periodo: (p as any).unidades_periodo_asesor ?? null, valor_tramo: (p as any).valor_tramo ?? null };
     })
     .sort((a, b) => b.unidades - a.unidades);
 
@@ -78,8 +78,11 @@ export function SkuDetailView({ campana, rows, vendedorMap, locMap, locInfo }: P
   const cumplen = participantes.filter((v) => v.cumple_meta).length;
   const totalGanado = participantes.reduce((s, v) => s + v.monto_ganado, 0);
 
+  const escalonado = recompensa?.tipo_pago === "por_unidad_escalonado";
   const recompensaLabel = recompensa
-    ? recompensa.tipo_pago === "por_unidad"
+    ? escalonado
+      ? "Por unidad escalonado"
+      : recompensa.tipo_pago === "por_unidad"
       ? `${fmt(recompensa.valor)} por unidad`
       : recompensa.tipo_pago === "porcentaje_venta"
       ? `${recompensa.valor}% sobre venta`
@@ -175,6 +178,8 @@ export function SkuDetailView({ campana, rows, vendedorMap, locMap, locInfo }: P
               <TableHead className="text-center">Meta</TableHead>
               <TableHead className="min-w-[180px]">% Avance</TableHead>
               <TableHead>¿Cumple?</TableHead>
+              {escalonado && <TableHead className="text-center">Unidades período</TableHead>}
+              {escalonado && <TableHead className="text-right">Valor tramo</TableHead>}
               <TableHead className="text-right">Ganado</TableHead>
             </TableRow>
           </TableHeader>
@@ -201,11 +206,13 @@ export function SkuDetailView({ campana, rows, vendedorMap, locMap, locInfo }: P
                       ? <Badge className="bg-[hsl(var(--success))]/15 text-[hsl(var(--success))]">Sí</Badge>
                       : <Badge variant="secondary">No</Badge>}
                   </TableCell>
+                  {escalonado && <TableCell className="text-center tabular-nums">{v.unidades_periodo ?? "—"}</TableCell>}
+                  {escalonado && <TableCell className="text-right tabular-nums">{v.valor_tramo != null ? fmt(Number(v.valor_tramo)) : "—"}</TableCell>}
                   <TableCell className="text-right tabular-nums font-medium text-sm">{fmt(v.monto_ganado)}</TableCell>
                 </TableRow>
                 {isOpen && (
                   <TableRow>
-                    <TableCell colSpan={isAsesor ? 8 : 7} className="bg-muted/20">
+                    <TableCell colSpan={(isAsesor ? 8 : 7) + (escalonado ? 2 : 0)} className="bg-muted/20">
                       <IncentivoDetalleTable
                         incentivoId={campana.incentivo_id}
                         vendedorId={isAsesor ? v.refId : null}

@@ -56,6 +56,8 @@ export function CategoriaDetailView({ campana, rows, vendedorMap, locInfo }: Pro
         meta,
         cumple_meta: r.cumple_meta,
         monto_ganado: r.monto_ganado ?? 0,
+        unidades_periodo: (p as any).unidades_periodo_asesor ?? null,
+        valor_tramo: (p as any).valor_tramo ?? null,
       };
     })
     .sort((a, b) => b.unidades - a.unidades);
@@ -74,8 +76,11 @@ export function CategoriaDetailView({ campana, rows, vendedorMap, locInfo }: Pro
   const cumplen = vendedores.filter((v) => v.cumple_meta).length;
   const totalGanado = vendedores.reduce((s, v) => s + v.monto_ganado, 0);
 
+  const escalonado = recompensa?.tipo_pago === "por_unidad_escalonado";
   const recompensaLabel = recompensa
-    ? recompensa.tipo_pago === "por_unidad"
+    ? escalonado
+      ? "Por unidad escalonado"
+      : recompensa.tipo_pago === "por_unidad"
       ? `${fmt(recompensa.valor)} por unidad`
       : recompensa.tipo_pago === "fijo"
       ? `${fmt(recompensa.valor)} al cumplir meta`
@@ -90,6 +95,7 @@ export function CategoriaDetailView({ campana, rows, vendedorMap, locInfo }: Pro
       Meta: v.meta,
       "% Avance": Math.round(pct(v.unidades, v.meta)),
       "¿Cumple?": v.cumple_meta ? "Sí" : "No",
+      ...(escalonado ? { "Unidades período": v.unidades_periodo ?? "", "Valor tramo": v.valor_tramo ?? "" } : {}),
       Ganado: v.monto_ganado,
     }));
     exportToCSV(data, `liquidacion_${campana.nombre}`);
@@ -212,6 +218,8 @@ export function CategoriaDetailView({ campana, rows, vendedorMap, locInfo }: Pro
               <TableHead className="text-center">Meta</TableHead>
               <TableHead className="min-w-[180px]">% Avance</TableHead>
               <TableHead>¿Cumple?</TableHead>
+              {escalonado && <TableHead className="text-center">Unidades período</TableHead>}
+              {escalonado && <TableHead className="text-right">Valor tramo</TableHead>}
               <TableHead className="text-right">Ganado</TableHead>
             </TableRow>
           </TableHeader>
@@ -250,13 +258,15 @@ export function CategoriaDetailView({ campana, rows, vendedorMap, locInfo }: Pro
                       <Badge variant="secondary">No</Badge>
                     )}
                   </TableCell>
+                  {escalonado && <TableCell className="text-center tabular-nums">{v.unidades_periodo ?? "—"}</TableCell>}
+                  {escalonado && <TableCell className="text-right tabular-nums">{v.valor_tramo != null ? fmt(Number(v.valor_tramo)) : "—"}</TableCell>}
                   <TableCell className="text-right tabular-nums font-medium text-sm">
                     {fmt(v.monto_ganado)}
                   </TableCell>
                 </TableRow>
                 {isOpen && (
                   <TableRow>
-                    <TableCell colSpan={8} className="bg-muted/20">
+                    <TableCell colSpan={escalonado ? 10 : 8} className="bg-muted/20">
                       <IncentivoDetalleTable incentivoId={campana.incentivo_id} vendedorId={v.vendedor_id || null} />
                     </TableCell>
                   </TableRow>

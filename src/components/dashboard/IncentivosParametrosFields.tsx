@@ -64,6 +64,7 @@ export function getTipoPagoOptions(tipoRegla: string): { value: string; label: s
   return [
     { value: "monto_fijo", label: "Monto Fijo" },
     { value: "por_unidad", label: "Por Unidad" },
+    { value: "por_unidad_escalonado", label: "Por unidad escalonado" },
     { value: "porcentaje_venta", label: "Porcentaje sobre Venta" },
     { value: "bono_monto", label: "Bono en Dinero ($)" },
     { value: "bono_especie", label: "Bono en Especie" },

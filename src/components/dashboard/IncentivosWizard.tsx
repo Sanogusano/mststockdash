@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { TramosPagoEditor } from "./TramosPagoEditor";
+import { TIPO_PAGO_ESCALONADO, validarTramos, type TramoPago } from "@/lib/incentivo-tramos";
 import type { Json } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -62,6 +64,7 @@ export function IncentivosWizard({ open, onOpenChange, onCreated }: Props) {
   // Step 3
   const [tipoPago, setTipoPago] = useState("");
   const [valorPago, setValorPago] = useState("");
+  const [tramos, setTramos] = useState<TramoPago[]>([{ desde: 1, hasta: null, valor: 0 }]);
   const [topeMinimo, setTopeMinimo] = useState("");
   const [tipoEspecie, setTipoEspecie] = useState("almuerzo");
   const [descripcionEspecie, setDescripcionEspecie] = useState("");
@@ -200,6 +203,11 @@ export function IncentivosWizard({ open, onOpenChange, onCreated }: Props) {
       }
       return true;
     }
+    if (tipoPago === TIPO_PAGO_ESCALONADO) {
+      const err = validarTramos(tramos);
+      if (err) { toast.error(err); return false; }
+      return true;
+    }
     if (!valorPago) {
       toast.error("Completa el valor del pago");
       return false;
@@ -256,12 +264,14 @@ export function IncentivosWizard({ open, onOpenChange, onCreated }: Props) {
       const parametrosPago: Record<string, unknown> =
         tipoPago === "bono_especie"
           ? { tipo_especie: tipoEspecie, descripcion: descripcionEspecie }
+          : tipoPago === TIPO_PAGO_ESCALONADO
+          ? { tramos: [...tramos].sort((a, b) => a.desde - b.desde) }
           : {};
 
       const { error: recompensaError } = await supabase.from("incentivo_recompensas").insert({
         incentivo_id: createdIncentivoId,
         tipo_pago: tipoPago,
-        valor: tipoPago === "bono_especie" ? 0 : Number(valorPago),
+        valor: tipoPago === "bono_especie" || tipoPago === TIPO_PAGO_ESCALONADO ? 0 : Number(valorPago),
         tope_minimo: topeMinimo ? Number(topeMinimo) : 0,
         parametros_pago: parametrosPago as unknown as Json,
       });
@@ -440,10 +450,14 @@ export function IncentivosWizard({ open, onOpenChange, onCreated }: Props) {
               </>
             ) : (
               <>
+                {tipoPago === TIPO_PAGO_ESCALONADO ? (
+                  <TramosPagoEditor tramos={tramos} onChange={setTramos} />
+                ) : (
                 <div>
                   <Label>Valor</Label>
                   <Input type="number" placeholder="Ej: 50000" value={valorPago} onChange={(e) => setValorPago(e.target.value)} />
                 </div>
+                )}
                 <div>
                   <Label>Tope Mínimo</Label>
                   <Input type="number" placeholder="Ej: 0" value={topeMinimo} onChange={(e) => setTopeMinimo(e.target.value)} />
