@@ -14,6 +14,71 @@ export type Database = {
   }
   public: {
     Tables: {
+      _tmp_arch: {
+        Row: {
+          aj: number | null
+          sku: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aj?: number | null
+          sku?: string | null
+        }
+        Update: {
+          aj?: number | null
+          sku?: string | null
+        }
+        Relationships: []
+      }
+      _tmp_c3: {
+        Row: {
+          ajuste: number | null
+          detalle: string | null
+          estado: string | null
+          ns_disponible: number | null
+          on_hand_objetivo: number | null
+          product_id: string | null
+          producto: string | null
+          shopify_comprometido: number | null
+          shopify_on_hand: number | null
+          sku: string | null
+          uds_descontadas_ns: number | null
+          uds_sin_descontar_ns: number | null
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ajuste?: number | null
+          detalle?: string | null
+          estado?: string | null
+          ns_disponible?: number | null
+          on_hand_objetivo?: number | null
+          product_id?: string | null
+          producto?: string | null
+          shopify_comprometido?: number | null
+          shopify_on_hand?: number | null
+          sku?: string | null
+          uds_descontadas_ns?: number | null
+          uds_sin_descontar_ns?: number | null
+          variant_id?: string | null
+        }
+        Update: {
+          ajuste?: number | null
+          detalle?: string | null
+          estado?: string | null
+          ns_disponible?: number | null
+          on_hand_objetivo?: number | null
+          product_id?: string | null
+          producto?: string | null
+          shopify_comprometido?: number | null
+          shopify_on_hand?: number | null
+          sku?: string | null
+          uds_descontadas_ns?: number | null
+          uds_sin_descontar_ns?: number | null
+          variant_id?: string | null
+        }
+        Relationships: []
+      }
       addi_liquidaciones: {
         Row: {
           created_at: string | null
