@@ -4118,6 +4118,9 @@ export type Database = {
           creado_en: string
           creado_por: string | null
           creado_por_email: string | null
+          empleado_departamento: string | null
+          empleado_nombre: string | null
+          empleado_ns_id: number | null
           estado: string
           id: number
           inventory_item_id: string | null
@@ -4139,6 +4142,9 @@ export type Database = {
           creado_en?: string
           creado_por?: string | null
           creado_por_email?: string | null
+          empleado_departamento?: string | null
+          empleado_nombre?: string | null
+          empleado_ns_id?: number | null
           estado?: string
           id?: number
           inventory_item_id?: string | null
@@ -4159,6 +4165,9 @@ export type Database = {
           creado_en?: string
           creado_por?: string | null
           creado_por_email?: string | null
+          empleado_departamento?: string | null
+          empleado_nombre?: string | null
+          empleado_ns_id?: number | null
           estado?: string
           id?: number
           inventory_item_id?: string | null
@@ -10017,10 +10026,12 @@ export type Database = {
       reserva_showroom_consolidado: {
         Args: Record<PropertyKey, never>
         Returns: {
+          empleados: string
           notas: string
           primera: string
           producto: string
           reservas: number
+          sin_empleado: number
           sku: string
           talla: string
           ultima: string
