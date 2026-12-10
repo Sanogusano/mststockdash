@@ -4110,6 +4110,167 @@ export type Database = {
         }
         Relationships: []
       }
+      reserva_showroom: {
+        Row: {
+          actualizado_en: string
+          cantidad: number
+          cantidad_despachada: number
+          creado_en: string
+          creado_por: string | null
+          creado_por_email: string | null
+          estado: string
+          id: number
+          inventory_item_id: string | null
+          item_id_ns: number | null
+          liberado_en: string | null
+          liberado_por_email: string | null
+          lote_id: number | null
+          nota: string | null
+          producto: string | null
+          sku: string
+          talla: string | null
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          cantidad: number
+          cantidad_despachada?: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          estado?: string
+          id?: number
+          inventory_item_id?: string | null
+          item_id_ns?: number | null
+          liberado_en?: string | null
+          liberado_por_email?: string | null
+          lote_id?: number | null
+          nota?: string | null
+          producto?: string | null
+          sku: string
+          talla?: string | null
+          variant_id?: string | null
+        }
+        Update: {
+          actualizado_en?: string
+          cantidad?: number
+          cantidad_despachada?: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          estado?: string
+          id?: number
+          inventory_item_id?: string | null
+          item_id_ns?: number | null
+          liberado_en?: string | null
+          liberado_por_email?: string | null
+          lote_id?: number | null
+          nota?: string | null
+          producto?: string | null
+          sku?: string
+          talla?: string | null
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reserva_showroom_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "reserva_showroom_lote"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reserva_showroom_log: {
+        Row: {
+          accion: string
+          cantidad: number | null
+          creado_en: string
+          detalle: Json | null
+          error: string | null
+          id: number
+          lote_id: number | null
+          ok: boolean
+          reserva_id: number | null
+          sku: string | null
+          usuario_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accion: string
+          cantidad?: number | null
+          creado_en?: string
+          detalle?: Json | null
+          error?: string | null
+          id?: number
+          lote_id?: number | null
+          ok?: boolean
+          reserva_id?: number | null
+          sku?: string | null
+          usuario_email?: string | null
+        }
+        Update: {
+          accion?: string
+          cantidad?: number | null
+          creado_en?: string
+          detalle?: Json | null
+          error?: string | null
+          id?: number
+          lote_id?: number | null
+          ok?: boolean
+          reserva_id?: number | null
+          sku?: string | null
+          usuario_email?: string | null
+        }
+        Relationships: []
+      }
+      reserva_showroom_lote: {
+        Row: {
+          actualizado_en: string
+          consecutivo: number
+          empleado: string
+          estado: string
+          external_id: string
+          generado_en: string
+          generado_por: string | null
+          generado_por_email: string | null
+          id: number
+          to_id: number | null
+          tranid: string | null
+          unidades: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          consecutivo: number
+          empleado?: string
+          estado?: string
+          external_id: string
+          generado_en?: string
+          generado_por?: string | null
+          generado_por_email?: string | null
+          id?: number
+          to_id?: number | null
+          tranid?: string | null
+          unidades?: number
+        }
+        Update: {
+          actualizado_en?: string
+          consecutivo?: number
+          empleado?: string
+          estado?: string
+          external_id?: string
+          generado_en?: string
+          generado_por?: string | null
+          generado_por_email?: string | null
+          id?: number
+          to_id?: number | null
+          tranid?: string | null
+          unidades?: number
+        }
+        Relationships: []
+      }
       role_permissions: {
         Row: {
           action_key: string
@@ -9851,6 +10012,19 @@ export type Database = {
           inventario_total: number
           semanas_inventario: number
           venta_promedio_semanal: number
+        }[]
+      }
+      reserva_showroom_consolidado: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          notas: string
+          primera: string
+          producto: string
+          reservas: number
+          sku: string
+          talla: string
+          ultima: string
+          unidades: number
         }[]
       }
       resolver_direccion_co: {
