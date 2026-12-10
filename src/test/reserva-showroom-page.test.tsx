@@ -18,7 +18,7 @@ beforeEach(() => {
   mocks.permissions = ["view", "create", "delete", "approve"].map((action_key) => ({ module_key: "operaciones.reserva_showroom", action_key, granted: true }));
   mocks.admin = false;
   faltaEmpleado = false;
-  reservas = [{ id: 7, sku: "001", producto: "Camisa", cantidad: 2, estado: "reservada", empleado_ns_id: null }];
+  reservas = [{ id: 7, sku: "001", producto: "Camisa", cantidad: 2, estado: "reservada", nota: "Para Ana", empleado_ns_id: null }];
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   mocks.from.mockImplementation((table: string) => {
@@ -50,14 +50,42 @@ async function seleccionar() {
   fireEvent.click(await screen.findByRole("option", { name: /Ana Pérez/ }));
 }
 
-it("reservar exige empleado y envía su id con cantidad y nota", async () => {
+it("reservar con empleado envía su id con cantidad y nota", async () => {
   mount(); await buscar();
   expect(screen.getByRole("button", { name: /^Reservar$/ })).toBeDisabled();
   await seleccionar();
+  expect(screen.queryByText("Si no hay empleado, escribe para quién es")).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("spinbutton", { name: "Cantidad" }), { target: { value: "2" } });
-  fireEvent.change(screen.getByPlaceholderText("Nota (opcional)"), { target: { value: "Entrega" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Nota" }), { target: { value: "Entrega" } });
   fireEvent.click(screen.getByRole("button", { name: /^Reservar$/ }));
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reserva-showroom", { body: { accion: "reservar", sku: "001", cantidad: 2, nota: "Entrega", empleado_id: 12 } }));
+});
+
+it("sin empleado ni nota no se puede reservar y pide para quién es", async () => {
+  mount(); await buscar();
+  expect(screen.getByText("Si no hay empleado, escribe para quién es")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Reservar$/ })).toBeDisabled();
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Cantidad" }), { target: { value: "2" } });
+  expect(screen.getByRole("button", { name: /^Reservar$/ })).toBeDisabled();
+});
+
+it("reservar sin empleado exige nota y la envía con empleado_id nulo", async () => {
+  mount(); await buscar();
+  const nota = screen.getByRole("textbox", { name: "Nota" });
+  expect(nota).toHaveAttribute("aria-required", "true");
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Cantidad" }), { target: { value: "2" } });
+  fireEvent.change(nota, { target: { value: " Para Ana " } });
+  expect(screen.getByRole("button", { name: /^Reservar$/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: /^Reservar$/ }));
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reserva-showroom", { body: { accion: "reservar", sku: "001", cantidad: 2, nota: "Para Ana", empleado_id: null } }));
+});
+
+it("sin empleado muestra la nota en la columna Empleado en gris", async () => {
+  mount();
+  const celdas = await screen.findAllByRole("cell", { name: "Para Ana" });
+  expect(celdas[0].querySelector("span")).toHaveClass("text-muted-foreground");
+  expect(celdas[1].querySelector("span")).toBeNull();
+  expect(screen.getByRole("button", { name: "Asignar empleado" })).toBeEnabled();
 });
 
 it("asigna empleado a reserva pendiente y lee de nuevo nombre y departamento", async () => {

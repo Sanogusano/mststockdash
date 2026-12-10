@@ -8,8 +8,26 @@ export function permisoReservaShowroom(isAdmin: boolean, permisos: { module_key:
 }
 
 export function cuerpoReservar(sku: string, cantidad: number, nota: string, empleadoId: EmpleadoShowroom["id"] | null) {
-  if (empleadoId == null || empleadoId === "") throw new Error("Selecciona un empleado");
-  return { accion: "reservar", sku, cantidad, nota: nota.trim() || null, empleado_id: empleadoId };
+  const notaLimpia = nota.trim();
+  if (empleadoId == null || empleadoId === "") {
+    if (!notaLimpia) throw new Error("Si no hay empleado, escribe para quién es");
+    return { accion: "reservar", sku, cantidad, nota: notaLimpia, empleado_id: null };
+  }
+  return { accion: "reservar", sku, cantidad, nota: notaLimpia || null, empleado_id: empleadoId };
+}
+
+/** Con empleado basta; sin él hace falta la nota que diga para quién es. */
+export function puedeReservar(empleadoId: EmpleadoShowroom["id"] | null, nota: string) {
+  return empleadoId != null && empleadoId !== "" ? true : nota.trim().length > 0;
+}
+
+/** Celda Empleado: nombre si lo hay, si no la nota en gris, y si no, el aviso vacío. */
+export function celdaEmpleado(reserva: { empleado_nombre?: string | null; nota?: string | null }): { texto: string; esNota: boolean } {
+  const nombre = (reserva.empleado_nombre ?? "").trim();
+  if (nombre) return { texto: nombre, esNota: false };
+  const nota = (reserva.nota ?? "").trim();
+  if (nota) return { texto: nota, esNota: true };
+  return { texto: "Sin empleado", esNota: false };
 }
 
 export const COLUMNAS_TRASLADO = [

@@ -5,17 +5,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { EmpleadoShowroom } from "@/lib/reserva-showroom";
 
-export function EmpleadoSelector({ empleados, value, onChange, disabled }: {
+export function EmpleadoSelector({ empleados, value, onChange, disabled, obligatorio = true }: {
   empleados: EmpleadoShowroom[]; value: EmpleadoShowroom["id"] | null;
-  onChange: (id: EmpleadoShowroom["id"]) => void; disabled?: boolean;
+  onChange: (id: EmpleadoShowroom["id"]) => void; disabled?: boolean; obligatorio?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const seleccionado = empleados.find((e) => e.id === value);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" aria-label="Empleado" aria-required="true" aria-expanded={open} disabled={disabled} className="h-auto min-h-8 w-64 max-w-full justify-between gap-2 text-left">
-          <span className="min-w-0 whitespace-normal">{seleccionado ? `${seleccionado.nombre} · ${seleccionado.departamento || "Sin departamento"}` : "Empleado (obligatorio)"}</span>
+        <Button type="button" variant="outline" role="combobox" aria-label="Empleado" aria-required={obligatorio ? "true" : undefined} aria-expanded={open} disabled={disabled} className="h-auto min-h-8 w-64 max-w-full justify-between gap-2 text-left">
+          <span className="min-w-0 whitespace-normal">{seleccionado ? `${seleccionado.nombre} · ${seleccionado.departamento || "Sin departamento"}` : obligatorio ? "Empleado (obligatorio)" : "Empleado (opcional)"}</span>
           <ChevronsUpDown className="h-4 w-4 shrink-0" />
         </Button>
       </PopoverTrigger>

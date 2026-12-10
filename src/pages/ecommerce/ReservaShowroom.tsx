@@ -13,7 +13,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ESTADO_LOTE, descargarTraslado, cuerpoReservar, EmpleadoShowroom, permisoReservaShowroom } from "@/lib/reserva-showroom";
+import { ESTADO_LOTE, descargarTraslado, cuerpoReservar, celdaEmpleado, puedeReservar, EmpleadoShowroom, permisoReservaShowroom } from "@/lib/reserva-showroom";
 import { EmpleadoSelector } from "@/components/showroom/EmpleadoSelector";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
@@ -56,14 +56,19 @@ function AsignarEmpleado({ id, empleados, disabled, onDone }: { id: number; empl
   </div>;
 }
 
+function CeldaEmpleado({ reserva }: { reserva: { empleado_nombre?: string | null; nota?: string | null } }) {
+  const c = celdaEmpleado(reserva);
+  return <TableCell>{c.esNota ? <span className="text-muted-foreground">{c.texto}</span> : c.texto}</TableCell>;
+}
+
 function FilaTalla({ v, onDone, empleados, canCreate }: { v: Variante; onDone: () => void; empleados: EmpleadoShowroom[]; canCreate: boolean }) {
   const [cant, setCant] = useState("1");
   const [nota, setNota] = useState("");
   const [busy, setBusy] = useState(false);
   const [empleadoId, setEmpleadoId] = useState<EmpleadoShowroom["id"] | null>(null);
+  const sinEmpleado = empleadoId == null || empleadoId === "";
   const reservar = async () => {
     if (!canCreate) return;
-    if (empleadoId == null) { toast.error("Selecciona un empleado"); return; }
     const n = Number(cant);
     if (!Number.isInteger(n) || n < 1 || n > v.disponible) { toast.error(`La cantidad debe estar entre 1 y ${v.disponible}`); return; }
     setBusy(true);
@@ -83,9 +88,12 @@ function FilaTalla({ v, onDone, empleados, canCreate }: { v: Variante; onDone: (
         {v.disponible > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <Input aria-label="Cantidad" disabled={!canCreate || busy} type="number" min={1} max={v.disponible} value={cant} onChange={(e) => setCant(e.target.value)} className="w-20 h-8" />
-            <EmpleadoSelector empleados={empleados} value={empleadoId} onChange={setEmpleadoId} disabled={!canCreate || busy} />
-            <Input disabled={!canCreate || busy} placeholder="Nota (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} className="w-44 h-8" />
-            <Button size="sm" onClick={reservar} disabled={!canCreate || busy || empleadoId == null}>{busy && <Loader2 className="h-3 w-3 animate-spin mr-1" />}Reservar</Button>
+            <EmpleadoSelector empleados={empleados} value={empleadoId} onChange={setEmpleadoId} disabled={!canCreate || busy} obligatorio={false} />
+            <div className="flex flex-col gap-1">
+              <Input aria-label="Nota" aria-required={sinEmpleado} disabled={!canCreate || busy} placeholder={sinEmpleado ? "Nota (obligatoria)" : "Nota (opcional)"} value={nota} onChange={(e) => setNota(e.target.value)} className="w-44 h-8" />
+              {sinEmpleado && <span className="text-xs text-muted-foreground">Si no hay empleado, escribe para quién es</span>}
+            </div>
+            <Button size="sm" onClick={reservar} disabled={!canCreate || busy || !puedeReservar(empleadoId, nota)}>{busy && <Loader2 className="h-3 w-3 animate-spin mr-1" />}Reservar</Button>
           </div>
         )}
       </TableCell>
@@ -274,7 +282,7 @@ export default function ReservaShowroomPage() {
                         <TableRow key={r.id}>
                           <TableCell>{r.producto ?? "—"}</TableCell><TableCell>{r.talla ?? "—"}</TableCell>
                           <TableCell className="font-mono text-xs">{r.sku}</TableCell><TableCell>{r.cantidad}</TableCell>
-                          <TableCell>{r.empleado_nombre || "Sin empleado"}</TableCell><TableCell>{r.empleado_departamento || "—"}</TableCell>
+                          <CeldaEmpleado reserva={r} /><TableCell>{r.empleado_departamento || "—"}</TableCell>
                           <TableCell>{r.nota || "—"}</TableCell><TableCell>{r.creado_por_email ?? "—"}</TableCell>
                           <TableCell className="whitespace-nowrap">{fmtFecha(r.creado_en ?? r.created_at)}</TableCell>
                           <TableCell>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cuerpoReservar, filasTraslado, libroTraslado, permisoReservaShowroom } from "@/lib/reserva-showroom";
+import { cuerpoReservar, celdaEmpleado, filasTraslado, libroTraslado, puedeReservar, permisoReservaShowroom } from "@/lib/reserva-showroom";
 import * as XLSX from "xlsx";
 
 describe("filasTraslado", () => {
@@ -22,13 +22,31 @@ describe("permisos Reserva Showroom", () => {
   }
 });
 
-it("no permite reservar sin empleado", () => {
-  expect(() => cuerpoReservar("001", 2, "", null)).toThrow("Selecciona un empleado");
-  expect(() => cuerpoReservar("001", 2, "", "")).toThrow("Selecciona un empleado");
+it("exige nota cuando no se escoge empleado", () => {
+  expect(() => cuerpoReservar("001", 2, "", null)).toThrow("Si no hay empleado, escribe para quién es");
+  expect(() => cuerpoReservar("001", 2, "   ", "")).toThrow("Si no hay empleado, escribe para quién es");
+});
+
+it("reserva sin empleado con la nota y empleado_id nulo", () => {
+  expect(cuerpoReservar("001", 2, " Para Ana ", null)).toEqual({ accion: "reservar", sku: "001", cantidad: 2, nota: "Para Ana", empleado_id: null });
 });
 
 it("envía empleado_id junto a la reserva", () => {
   expect(cuerpoReservar("001", 2, " Ana ", 12)).toEqual({ accion: "reservar", sku: "001", cantidad: 2, nota: "Ana", empleado_id: 12 });
+  expect(cuerpoReservar("001", 2, "", 12)).toEqual({ accion: "reservar", sku: "001", cantidad: 2, nota: null, empleado_id: 12 });
+});
+
+it("permite reservar con empleado o, sin él, con nota", () => {
+  expect(puedeReservar(null, "")).toBe(false);
+  expect(puedeReservar("", "  ")).toBe(false);
+  expect(puedeReservar(null, " Para Ana ")).toBe(true);
+  expect(puedeReservar(12, "")).toBe(true);
+});
+
+it("pone la nota en la celda Empleado cuando no hay empleado", () => {
+  expect(celdaEmpleado({ empleado_nombre: "Ana Pérez", nota: "Para Ana" })).toEqual({ texto: "Ana Pérez", esNota: false });
+  expect(celdaEmpleado({ empleado_nombre: null, nota: " Para Ana " })).toEqual({ texto: "Para Ana", esNota: true });
+  expect(celdaEmpleado({ empleado_nombre: "  ", nota: "" })).toEqual({ texto: "Sin empleado", esNota: false });
 });
 
 it("exporta NetSuite sin campos privados y Entregas con el arreglo recibido", () => {
