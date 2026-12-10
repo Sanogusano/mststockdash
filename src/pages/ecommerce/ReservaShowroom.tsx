@@ -13,7 +13,10 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ESTADO_LOTE, descargarTraslado } from "@/lib/reserva-showroom";
+import { ESTADO_LOTE, descargarTraslado, cuerpoReservar, EmpleadoShowroom, permisoReservaShowroom } from "@/lib/reserva-showroom";
+import { EmpleadoSelector } from "@/components/showroom/EmpleadoSelector";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 
 type Variante = {
   sku: string; producto: string; talla: string | null; imagen: string | null;
@@ -24,25 +27,47 @@ async function llamar(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke("reserva-showroom", { body });
   if (error) {
     let msg = error.message;
-    try { const j = await (error as any).context?.json?.(); if (j?.error) msg = j.error; } catch { /* keep */ }
+    try { const j = await (error as any).context?.json?.(); if (Array.isArray(j?.sin_empleado) && j.sin_empleado.length) return j; if (j?.error) msg = j.error; } catch { /* keep */ }
     throw new Error(msg);
   }
-  if (data && data.ok === false) throw new Error(data.error || data.mensaje || "No se pudo completar");
+  if (data && data.ok === false && !(Array.isArray(data.sin_empleado) && data.sin_empleado.length)) throw new Error(data.error || data.mensaje || "No se pudo completar");
   return data;
 }
 
 const fmtFecha = (s?: string | null) =>
   s ? new Date(s).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" }) : "—";
 
-function FilaTalla({ v, onDone }: { v: Variante; onDone: () => void }) {
+function AsignarEmpleado({ id, empleados, disabled, onDone }: { id: number; empleados: EmpleadoShowroom[]; disabled: boolean; onDone: () => void }) {
+  const [editando, setEditando] = useState(false);
+  const [empleadoId, setEmpleadoId] = useState<EmpleadoShowroom["id"] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const guardar = async () => {
+    if (disabled || empleadoId == null) return;
+    setBusy(true);
+    try { await llamar({ accion: "asignar_empleado", id, empleado_id: empleadoId }); toast.success("Empleado asignado"); setEditando(false); onDone(); }
+    catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+  if (!editando) return <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEditando(true)}>Asignar empleado</Button>;
+  return <div className="flex flex-wrap gap-2 items-center">
+    <EmpleadoSelector empleados={empleados} value={empleadoId} onChange={setEmpleadoId} disabled={busy || disabled} />
+    <Button size="sm" onClick={guardar} disabled={disabled || busy || empleadoId == null}>Guardar</Button>
+    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditando(false)}>Cancelar</Button>
+  </div>;
+}
+
+function FilaTalla({ v, onDone, empleados, canCreate }: { v: Variante; onDone: () => void; empleados: EmpleadoShowroom[]; canCreate: boolean }) {
   const [cant, setCant] = useState("1");
   const [nota, setNota] = useState("");
   const [busy, setBusy] = useState(false);
+  const [empleadoId, setEmpleadoId] = useState<EmpleadoShowroom["id"] | null>(null);
   const reservar = async () => {
+    if (!canCreate) return;
+    if (empleadoId == null) { toast.error("Selecciona un empleado"); return; }
     const n = Number(cant);
     if (!Number.isInteger(n) || n < 1 || n > v.disponible) { toast.error(`La cantidad debe estar entre 1 y ${v.disponible}`); return; }
     setBusy(true);
-    try { await llamar({ accion: "reservar", sku: v.sku, cantidad: n, nota: nota.trim() || null }); toast.success("Reservado"); setNota(""); setCant("1"); onDone(); }
+    try { await llamar(cuerpoReservar(v.sku, n, nota, empleadoId)); toast.success("Reservado"); setNota(""); setCant("1"); onDone(); }
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
@@ -57,9 +82,10 @@ function FilaTalla({ v, onDone }: { v: Variante; onDone: () => void }) {
       <TableCell>
         {v.disponible > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <Input type="number" min={1} max={v.disponible} value={cant} onChange={(e) => setCant(e.target.value)} className="w-20 h-8" />
-            <Input placeholder="Nota (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} className="w-44 h-8" />
-            <Button size="sm" onClick={reservar} disabled={busy}>{busy && <Loader2 className="h-3 w-3 animate-spin mr-1" />}Reservar</Button>
+            <Input aria-label="Cantidad" disabled={!canCreate || busy} type="number" min={1} max={v.disponible} value={cant} onChange={(e) => setCant(e.target.value)} className="w-20 h-8" />
+            <EmpleadoSelector empleados={empleados} value={empleadoId} onChange={setEmpleadoId} disabled={!canCreate || busy} />
+            <Input disabled={!canCreate || busy} placeholder="Nota (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} className="w-44 h-8" />
+            <Button size="sm" onClick={reservar} disabled={!canCreate || busy || empleadoId == null}>{busy && <Loader2 className="h-3 w-3 animate-spin mr-1" />}Reservar</Button>
           </div>
         )}
       </TableCell>
@@ -69,10 +95,21 @@ function FilaTalla({ v, onDone }: { v: Variante; onDone: () => void }) {
 
 export default function ReservaShowroomPage() {
   const qc = useQueryClient();
+  const { isAdmin } = useUserRole();
+  const { data: permisos = [] } = useUserPermissions();
+  const canCreate = permisoReservaShowroom(isAdmin, permisos, "create");
+  const canDelete = permisoReservaShowroom(isAdmin, permisos, "delete");
+  const canApprove = permisoReservaShowroom(isAdmin, permisos, "approve");
+  const [sinEmpleado, setSinEmpleado] = useState<{ id: number; sku?: string; producto?: string; cantidad?: number }[]>([]);
   const [q, setQ] = useState("");
   const [buscado, setBuscado] = useState("");
   const [generando, setGenerando] = useState(false);
   const [actualizando, setActualizando] = useState(false);
+  const empleados = useQuery({
+    queryKey: ["reserva-showroom-empleados"],
+    queryFn: async () => ((await llamar({ accion: "empleados" })).empleados ?? []) as EmpleadoShowroom[],
+    staleTime: 5 * 60 * 1000,
+  });
 
   const busqueda = useQuery({
     queryKey: ["reserva-showroom-buscar", buscado],
@@ -119,21 +156,29 @@ export default function ReservaShowroomPage() {
   const refs = new Set(filas.map((r) => r.sku)).size;
 
   const liberar = async (id: number) => {
+    if (!canDelete) return;
     try { await llamar({ accion: "liberar", id }); toast.success("Reserva liberada"); refrescar(); }
     catch (e: any) { toast.error(e.message); }
   };
   const generar = async () => {
+    if (!canApprove) return;
     setGenerando(true);
     try {
       const r = await llamar({ accion: "generar" });
-      if (r.filas?.length) descargarTraslado(r.filas, r.external_id);
+      if (Array.isArray(r.sin_empleado) && r.sin_empleado.length) {
+        setSinEmpleado(r.sin_empleado);
+        toast.error(r.error || r.mensaje || "Asigna empleado a las reservas pendientes");
+        return;
+      }
+      setSinEmpleado([]);
+      if (r.filas?.length) descargarTraslado(r.filas, r.external_id, r.entregas ?? []);
       toast.success(`Traslado generado: ${r.unidades ?? totalUds} unidades`);
       refrescar();
     } catch (e: any) { toast.error(e.message); }
     finally { setGenerando(false); }
   };
   const descargar = async (loteId: number) => {
-    try { const r = await llamar({ accion: "archivo", lote_id: loteId }); if (r.filas?.length) descargarTraslado(r.filas, r.external_id); else toast.error("El traslado no tiene líneas"); }
+    try { const r = await llamar({ accion: "archivo", lote_id: loteId }); if (r.filas?.length) descargarTraslado(r.filas, r.external_id, r.entregas ?? []); else toast.error("El traslado no tiene líneas"); }
     catch (e: any) { toast.error(e.message); }
   };
   const seguimiento = async () => {
@@ -166,6 +211,8 @@ export default function ReservaShowroomPage() {
                   </Button>
                 </form>
                 {busqueda.error && <p className="text-sm text-destructive">{(busqueda.error as Error).message}</p>}
+                {empleados.isLoading && <p className="text-sm text-muted-foreground">Cargando empleados…</p>}
+                {empleados.error && <div className="text-sm text-destructive">{(empleados.error as Error).message} <Button size="sm" variant="outline" onClick={() => empleados.refetch()}>Reintentar</Button></div>}
                 {busqueda.isSuccess && busqueda.data.length === 0 && <p className="text-sm text-muted-foreground">No se encontraron productos.</p>}
                 {Object.entries(grupos).map(([producto, g]) => (
                   <div key={producto} className="border rounded-md">
@@ -176,7 +223,7 @@ export default function ReservaShowroomPage() {
                     <div className="overflow-x-auto">
                       <Table>
                         <TableHeader><TableRow><TableHead>Talla</TableHead><TableHead>SKU</TableHead><TableHead>Disponible para reservar</TableHead><TableHead /></TableRow></TableHeader>
-                        <TableBody>{g.items.map((v) => <FilaTalla key={v.sku} v={v} onDone={refrescar} />)}</TableBody>
+                        <TableBody>{g.items.map((v) => <FilaTalla key={v.sku} v={v} onDone={refrescar} empleados={empleados.data ?? []} canCreate={canCreate} />)}</TableBody>
                       </Table>
                     </div>
                   </div>
@@ -189,7 +236,7 @@ export default function ReservaShowroomPage() {
                 <CardTitle className="text-base">Pendiente de traslado</CardTitle>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button disabled={!filas.length || generando}>
+                    <Button disabled={!canApprove || !filas.length || generando}>
                       {generando ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Truck className="h-4 w-4 mr-1" />}Generar traslado
                     </Button>
                   </AlertDialogTrigger>
@@ -198,11 +245,18 @@ export default function ReservaShowroomPage() {
                       <AlertDialogTitle>Generar traslado</AlertDialogTitle>
                       <AlertDialogDescription>Se crearán {totalUds} unidades en un solo traslado Guayabal → Showroom.</AlertDialogDescription>
                     </AlertDialogHeader>
-                    <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={generar}>Generar</AlertDialogAction></AlertDialogFooter>
+                    <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!canApprove || generando} onClick={generar}>Generar</AlertDialogAction></AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
               </CardHeader>
               <CardContent className="space-y-4">
+                {sinEmpleado.length > 0 && <div className="border border-destructive rounded-md p-3 space-y-3">
+                  <h2 className="font-medium text-destructive">Reservas sin empleado</h2>
+                  {sinEmpleado.map((r) => <div key={r.id} className="flex flex-wrap items-center gap-3">
+                    <span>#{r.id} · {r.producto || r.sku || "Reserva"}{r.cantidad != null ? ` · ${r.cantidad} uds` : ""}</span>
+                    <AsignarEmpleado id={r.id} empleados={empleados.data ?? []} disabled={!canCreate} onDone={() => { setSinEmpleado((actual) => actual.filter((item) => item.id !== r.id)); refrescar(); }} />
+                  </div>)}
+                </div>}
                 <div className="grid grid-cols-2 gap-3 max-w-md">
                   <div className="border rounded-md p-3"><div className="text-xs text-muted-foreground">Unidades reservadas</div><div className="text-2xl font-semibold">{totalUds}</div></div>
                   <div className="border rounded-md p-3"><div className="text-xs text-muted-foreground">Referencias</div><div className="text-2xl font-semibold">{refs}</div></div>
@@ -212,25 +266,29 @@ export default function ReservaShowroomPage() {
                   <Table>
                     <TableHeader><TableRow>
                       <TableHead>Producto</TableHead><TableHead>Talla</TableHead><TableHead>SKU</TableHead><TableHead>Cantidad</TableHead>
-                      <TableHead>Nota</TableHead><TableHead>Reservado por</TableHead><TableHead>Fecha</TableHead><TableHead />
+                      <TableHead>Empleado</TableHead><TableHead>Departamento</TableHead><TableHead>Nota</TableHead><TableHead>Reservado por</TableHead><TableHead>Fecha</TableHead><TableHead />
                     </TableRow></TableHeader>
                     <TableBody>
-                      {filas.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No hay reservas pendientes.</TableCell></TableRow>}
+                      {filas.length === 0 && <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground">No hay reservas pendientes.</TableCell></TableRow>}
                       {filas.map((r) => (
                         <TableRow key={r.id}>
                           <TableCell>{r.producto ?? "—"}</TableCell><TableCell>{r.talla ?? "—"}</TableCell>
                           <TableCell className="font-mono text-xs">{r.sku}</TableCell><TableCell>{r.cantidad}</TableCell>
+                          <TableCell>{r.empleado_nombre || "Sin empleado"}</TableCell><TableCell>{r.empleado_departamento || "—"}</TableCell>
                           <TableCell>{r.nota || "—"}</TableCell><TableCell>{r.creado_por_email ?? "—"}</TableCell>
                           <TableCell className="whitespace-nowrap">{fmtFecha(r.creado_en ?? r.created_at)}</TableCell>
                           <TableCell>
+                            <div className="flex flex-wrap gap-2">
+                            {r.empleado_ns_id == null && r.estado === "reservada" && <AsignarEmpleado id={r.id} empleados={empleados.data ?? []} disabled={!canCreate} onDone={() => { setSinEmpleado((actual) => actual.filter((item) => item.id !== r.id)); refrescar(); }} />}
                             <AlertDialog>
-                              <AlertDialogTrigger asChild><Button size="sm" variant="outline">Liberar</Button></AlertDialogTrigger>
+                              <AlertDialogTrigger asChild><Button size="sm" variant="outline" disabled={!canDelete}>Liberar</Button></AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader><AlertDialogTitle>Liberar reserva</AlertDialogTitle>
                                   <AlertDialogDescription>Se liberarán {r.cantidad} unidades de {r.sku}.</AlertDialogDescription></AlertDialogHeader>
-                                <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => liberar(r.id)}>Liberar</AlertDialogAction></AlertDialogFooter>
+                                <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!canDelete} onClick={() => liberar(r.id)}>Liberar</AlertDialogAction></AlertDialogFooter>
                               </AlertDialogContent>
                             </AlertDialog>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}

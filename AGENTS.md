@@ -21,3 +21,4 @@
 - Public catalog filtering, phone/email validation and order message live in src/lib/catalogo-publico.ts; internal catalog-order list/state helpers in src/lib/catalogo-pedidos.ts, so rules stay testable and /catalogo stays untouched.
 
 - Internal catalog orders and abandoned carts use a shared protected Outlet layout with sidebar/header; keep their pages and queries separate so public and showroom catalogs are unaffected.
+- Reserva Showroom uses existing permission guards and the edge function for employee assignments and availability; its shared employee selector and pure two-sheet workbook helper keep reservation and transfer flows consistent.

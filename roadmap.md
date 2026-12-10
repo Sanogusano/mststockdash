@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Ajustar Reserva Showroom: permisos por acción, empleado obligatorio y asignación pendiente, Excel NetSuite/Entregas y lista sin_empleado; pruebas de reglas y flujos con respuestas de prueba aprobadas.
+- [ ] Verificar Reserva Showroom con sesión y datos reales: Supabase externo no permite generar una sesión de prueba.
+
 - [x] Crear Black Friday Live en /bf-live con permisos existentes, consulta cada 20 s, cuenta regresiva, presupuesto animado, KPIs, rankings y avisos de pedidos; sin cambiar RPC ni otros módulos. Cinco pruebas aprobadas, compilación correcta y revisión de escritorio/TV/celular con datos de muestra; pantalla completa, sonido y aviso de 3 s verificados.
 - [ ] Verificar Black Friday Live con sesión y ventas reales: Supabase externo no permite generar sesión de prueba; la ruta real redirige a login. Permiso EXECUTE de bf_live para authenticated confirmado.
 

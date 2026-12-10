@@ -154,7 +154,7 @@ const App = () => (
           <Route path="/rendimiento-red" element={<Guard module="dashboards.rendimiento_red" action="view"><RendimientoRedPage /></Guard>} />
 
           {/* ===== Gestión E-commerce ===== */}
-          <Route path="/reserva-showroom" element={<ProtectedRoute><RequireRole roles={["admin"]}><ReservaShowroomPage /></RequireRole></ProtectedRoute>} />
+          <Route path="/reserva-showroom" element={<Guard module="operaciones.reserva_showroom" action="view"><ReservaShowroomPage /></Guard>} />
           <Route path="/gestion-ecommerce/salidas-guayabal" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><SalidasGuayabalPage /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/agotados" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><AgotadosPage mostrarSoCanceladas={false} /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/integracion-netsuite" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><IntegracionNetsuitePage /></RequireRole></ProtectedRoute>} />
