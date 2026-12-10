@@ -62,6 +62,7 @@ import AddiPage from "./pages/finanzas/AddiPage";
 import ComposicionIngresosPage from "./pages/finanzas/ComposicionIngresosPage";
 import FacturaElectronicaPage from "./pages/FacturaElectronica";
 import AgotadosPage from "./pages/Agotados";
+import ReservaShowroomPage from "./pages/ecommerce/ReservaShowroom";
 import SalidasGuayabalPage from "./pages/ecommerce/SalidasGuayabal";
 import IntegracionNetsuitePage from "./pages/IntegracionNetsuite";
 import PreciosEcommercePage from "./pages/ecommerce/PreciosEcommercePage";
@@ -153,6 +154,7 @@ const App = () => (
           <Route path="/rendimiento-red" element={<Guard module="dashboards.rendimiento_red" action="view"><RendimientoRedPage /></Guard>} />
 
           {/* ===== Gestión E-commerce ===== */}
+          <Route path="/reserva-showroom" element={<ProtectedRoute><RequireRole roles={["admin"]}><ReservaShowroomPage /></RequireRole></ProtectedRoute>} />
           <Route path="/gestion-ecommerce/salidas-guayabal" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><SalidasGuayabalPage /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/agotados" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><AgotadosPage mostrarSoCanceladas={false} /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/integracion-netsuite" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><IntegracionNetsuitePage /></RequireRole></ProtectedRoute>} />

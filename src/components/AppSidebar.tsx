@@ -31,6 +31,7 @@ type NavItem = {
   description: string;
   module: string;
   action: string;
+  adminOnly?: boolean;
 };
 
 // Items principales en orden solicitado
@@ -142,6 +143,7 @@ const ecommerceItems: NavItem[] = [
   { title: "Pendientes de Facturación", url: "/finanzas/reporte-facturacion", icon: LayoutDashboard, description: "Pedidos pendientes por facturar", module: "ecommerce.precios", action: "view" },
   { title: "Agotados", url: "/ecommerce/agotados", icon: AlertTriangle, description: "Faltantes en pedidos y traslados", module: "ecommerce.precios", action: "view" },
   { title: "Salidas de Guayabal", url: "/gestion-ecommerce/salidas-guayabal", icon: Truck, description: "Traslados que salen del CEDI online", module: "ecommerce.precios", action: "view" },
+  { title: "Reserva Showroom", url: "/reserva-showroom", icon: Package, description: "Reservar unidades para Showroom", module: "ecommerce.precios", action: "view", adminOnly: true },
   { title: "Ordenes de Venta NS", url: "/ecommerce/integracion-netsuite", icon: Database, description: "Pedidos sin SO y SO de cancelados", module: "ecommerce.precios", action: "view" },
   { title: "Precios Ecommerce", url: "/ecommerce/precios", icon: Tags, description: "Monitor de precios y descuentos", module: "ecommerce.precios", action: "view" },
   { title: "Reporte de Rebajas", url: "/reporte-rebajas", icon: Tag, description: "Productos con precio rebajado", module: "ecommerce.precios", action: "view" },
@@ -196,7 +198,7 @@ export function AppSidebar() {
   const isGestionActive = visibleGestion.some((i) => location.pathname === i.url);
   const isConfigActive = visibleConfig.some((i) => location.pathname === i.url);
   const isLogisticaActive = visibleLogistica.some((i) => location.pathname === i.url);
-  const visibleEcommerce = useMemo(() => ecommerceItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleEcommerce = useMemo(() => ecommerceItems.filter((i) => (i.adminOnly ? isAdmin : can(i.module, i.action))), [permissions, isAdmin, role]);
   const isEcommerceActive = visibleEcommerce.some((i) => location.pathname === i.url);
   const isFinanzasActive = visibleFinanzas.some((i) => location.pathname === i.url);
   const isPresupuestoActive = location.pathname === presupuestoItem.url;
