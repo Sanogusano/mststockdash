@@ -173,12 +173,58 @@ export type Database = {
         }
         Relationships: []
       }
+      addi_tienda_mapeo: {
+        Row: {
+          created_at: string | null
+          location_id: string
+          nombre_tienda_addi: string
+          notas: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          location_id: string
+          nombre_tienda_addi: string
+          notas?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          location_id?: string
+          nombre_tienda_addi?: string
+          notas?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "addi_tienda_mapeo_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "addi_tienda_mapeo_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "v_locations_allocation_config"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "addi_tienda_mapeo_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "v_ubicaciones_gestion"
+            referencedColumns: ["location_id"]
+          },
+        ]
+      }
       addi_transactions: {
         Row: {
           canal: string | null
           cc: string | null
           conciliado: boolean | null
           created_at: string | null
+          cruce_candidato_order_id: string | null
+          cruce_estado: string | null
           email_vendedor: string | null
           estado: string | null
           fecha_creacion: string | null
@@ -199,6 +245,8 @@ export type Database = {
           cc?: string | null
           conciliado?: boolean | null
           created_at?: string | null
+          cruce_candidato_order_id?: string | null
+          cruce_estado?: string | null
           email_vendedor?: string | null
           estado?: string | null
           fecha_creacion?: string | null
@@ -218,6 +266,8 @@ export type Database = {
           cc?: string | null
           conciliado?: boolean | null
           created_at?: string | null
+          cruce_candidato_order_id?: string | null
+          cruce_estado?: string | null
           email_vendedor?: string | null
           estado?: string | null
           fecha_creacion?: string | null
@@ -6823,6 +6873,26 @@ export type Database = {
           venta_facturada: number
         }[]
       }
+      calcular_proyecciones_v2: {
+        Args: { p_anio: number; p_corte?: string; p_mes: number }
+        Returns: {
+          cierre_conservador: number
+          cierre_optimista: number
+          cierre_probable: number
+          crecimiento_probable_pct: number
+          dias_mes: number
+          dias_transcurridos: number
+          metodo: string
+          nombre: string
+          pct_cumplimiento_fecha: number
+          pct_cumplimiento_general: number
+          presupuesto_mes: number
+          tipo: string
+          venta_actual: number
+          venta_mes_anio_anterior: number
+          zona: string
+        }[]
+      }
       calcular_proyecciones_y_cumplimiento: {
         Args: { p_anio: number; p_mes: number }
         Returns: {
@@ -7132,7 +7202,7 @@ export type Database = {
       }
       cruzar_addi_con_shopify: {
         Args: Record<PropertyKey, never>
-        Returns: undefined
+        Returns: Json
       }
       desmarcar_pedido_ajustado: {
         Args: { p_pedido: string }
