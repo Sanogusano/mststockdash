@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { TabProyeccionPagos } from "./AddiProyeccionTab";
 import { TabCargarArchivo } from "./AddiCargarTab";
 import { TabTesoreria, TabLiquidacionesContable } from "./AddiConciliacionTabs";
+import { TabPorRevisar, TabSinPedido } from "./AddiCruceTabs";
 
 type AddiKpis = {
   total: number;
@@ -343,6 +344,8 @@ export default function AddiPage() {
           <TabsTrigger value="resumen" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Resumen</TabsTrigger>
           <TabsTrigger value="conciliacion" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Conciliación</TabsTrigger>
           <TabsTrigger value="liquidaciones" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Liquidaciones</TabsTrigger>
+          <TabsTrigger value="por-revisar" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Por revisar</TabsTrigger>
+          <TabsTrigger value="sin-pedido" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Sin pedido</TabsTrigger>
           <TabsTrigger value="proyeccion" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white">Proyección de Pagos</TabsTrigger>
           <TabsTrigger value="cargar" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
             <Upload className="h-3.5 w-3.5" /> Cargar Archivo
@@ -351,6 +354,8 @@ export default function AddiPage() {
         <TabsContent value="resumen"><TabTesoreria /></TabsContent>
         <TabsContent value="conciliacion"><TabConciliacion /></TabsContent>
         <TabsContent value="liquidaciones"><TabLiquidacionesContable /></TabsContent>
+        <TabsContent value="por-revisar"><TabPorRevisar /></TabsContent>
+        <TabsContent value="sin-pedido"><TabSinPedido /></TabsContent>
         <TabsContent value="proyeccion"><TabProyeccionPagos /></TabsContent>
         <TabsContent value="cargar"><TabCargarArchivo /></TabsContent>
       </Tabs>

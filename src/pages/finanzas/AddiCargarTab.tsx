@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fmtInt } from "@/lib/finanzas-format";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
+import { resumenCruce, textoCruceError, type CruceResumen } from "@/lib/addi-cruce";
 
 type Resultado = {
   insertados: number;
@@ -17,6 +18,8 @@ type Resultado = {
   errores: number;
   tipo?: string;
   total?: number;
+  cruce?: CruceResumen | null;
+  cruce_error?: unknown;
 };
 
 type HistorialRow = {
@@ -258,7 +261,9 @@ function UploaderCard({ cfg, onDone }: { cfg: UploaderConfig; onDone: () => void
       const response = data as (Partial<Resultado> & { error?: string }) | null;
       if (response?.error) throw new Error(response.error);
       setResultado(data as Resultado);
-      toast.success(`${cfg.titulo}: archivo procesado correctamente`);
+      if (!textoCruceError((data as Resultado | null)?.cruce_error)) {
+        toast.success(`${cfg.titulo}: archivo procesado correctamente`);
+      }
       onDone();
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
@@ -269,6 +274,8 @@ function UploaderCard({ cfg, onDone }: { cfg: UploaderConfig; onDone: () => void
     }
   }
 
+  const cruceError = textoCruceError(resultado?.cruce_error);
+  const cruceTexto = resumenCruce(resultado?.cruce);
   const cruzadas = resultado ? Math.max(0, resultado.insertados - resultado.sin_cruce) : 0;
 
   return (
@@ -343,6 +350,15 @@ function UploaderCard({ cfg, onDone }: { cfg: UploaderConfig; onDone: () => void
               <div className="flex items-center gap-2 text-sm">
                 <AlertCircle className="h-4 w-4 text-rose-600" />
                 <span>{fmtInt(resultado.errores)} errores</span>
+              </div>
+            )}
+            {cruceTexto && (
+              <p className="text-sm text-muted-foreground pt-2 border-t">{cruceTexto}</p>
+            )}
+            {cruceError && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>{cruceError}</span>
               </div>
             )}
           </div>
