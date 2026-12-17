@@ -146,6 +146,7 @@ const ecommerceItems: NavItem[] = [
   { title: "Reserva Showroom", url: "/reserva-showroom", icon: Package, description: "Reservar unidades para Showroom", module: "operaciones.reserva_showroom", action: "view" },
   { title: "Ordenes de Venta NS", url: "/ecommerce/integracion-netsuite", icon: Database, description: "Pedidos sin SO y SO de cancelados", module: "ecommerce.precios", action: "view" },
   { title: "Precios Ecommerce", url: "/ecommerce/precios", icon: Tags, description: "Monitor de precios y descuentos", module: "ecommerce.precios", action: "view" },
+  { title: "Cambios y Garantías", url: "/ecommerce/cambios-garantias", icon: RefreshCw, description: "Monitor de cambios, tallas y garantías", module: "ecommerce.precios", action: "view" },
   { title: "Reporte de Rebajas", url: "/reporte-rebajas", icon: Tag, description: "Productos con precio rebajado", module: "ecommerce.precios", action: "view" },
   { title: "Salud de Publicación", url: "/salud-publicacion", icon: Globe, description: "Diagnóstico del canal online", module: "ecommerce.precios", action: "view" },
 ];

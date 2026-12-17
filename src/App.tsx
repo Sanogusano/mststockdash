@@ -66,6 +66,7 @@ import ReservaShowroomPage from "./pages/ecommerce/ReservaShowroom";
 import SalidasGuayabalPage from "./pages/ecommerce/SalidasGuayabal";
 import IntegracionNetsuitePage from "./pages/IntegracionNetsuite";
 import PreciosEcommercePage from "./pages/ecommerce/PreciosEcommercePage";
+import CambiosGarantiasPage from "./pages/ecommerce/CambiosGarantias";
 import { RequireRole } from "@/components/RequireRole";
 import ConfiguracionEstadoSistemaPage from "./pages/ConfiguracionEstadoSistema";
 // import { AlertaCriticaBanner } from "@/components/AlertaCriticaBanner"; // Desactivado durante Black Friday; se reactiva después
@@ -158,6 +159,7 @@ const App = () => (
           <Route path="/gestion-ecommerce/salidas-guayabal" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><SalidasGuayabalPage /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/agotados" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><AgotadosPage mostrarSoCanceladas={false} /></RequireRole></ProtectedRoute>} />
           <Route path="/ecommerce/integracion-netsuite" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><IntegracionNetsuitePage /></RequireRole></ProtectedRoute>} />
+          <Route path="/ecommerce/cambios-garantias" element={<Guard module="ecommerce.precios" action="view"><CambiosGarantiasPage /></Guard>} />
           <Route path="/ecommerce/precios" element={<Guard module="ecommerce.precios" action="view"><PreciosEcommercePage /></Guard>} />
 
           {/* ===== Finanzas ===== */}
