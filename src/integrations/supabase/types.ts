@@ -4482,6 +4482,7 @@ export type Database = {
           cliente_telefono: string | null
           costo_logistica: number | null
           creado_en: string | null
+          cruce_ns_en: string | null
           diferencia_valor: number | null
           es_cambio: boolean | null
           es_devolucion: boolean | null
@@ -4496,8 +4497,18 @@ export type Database = {
           estado_pago: string | null
           estado_reembolso: string | null
           estado_reingreso: string | null
+          factura_es_mostrador: boolean | null
+          factura_ns_cliente: string | null
+          factura_ns_id: string | null
+          factura_ns_numero: string | null
           finalizado_cliente_en: string | null
           finalizado_tienda_en: string | null
+          nc_ns_aplicada: boolean | null
+          nc_ns_fecha: string | null
+          nc_ns_id: string | null
+          nc_ns_numero: string | null
+          nc_ns_ubicacion: string | null
+          nc_ns_valor: number | null
           nota_credito_numero: string | null
           nota_credito_valor: number | null
           pedido_nuevo: string | null
@@ -4527,6 +4538,7 @@ export type Database = {
           cliente_telefono?: string | null
           costo_logistica?: number | null
           creado_en?: string | null
+          cruce_ns_en?: string | null
           diferencia_valor?: number | null
           es_cambio?: boolean | null
           es_devolucion?: boolean | null
@@ -4541,8 +4553,18 @@ export type Database = {
           estado_pago?: string | null
           estado_reembolso?: string | null
           estado_reingreso?: string | null
+          factura_es_mostrador?: boolean | null
+          factura_ns_cliente?: string | null
+          factura_ns_id?: string | null
+          factura_ns_numero?: string | null
           finalizado_cliente_en?: string | null
           finalizado_tienda_en?: string | null
+          nc_ns_aplicada?: boolean | null
+          nc_ns_fecha?: string | null
+          nc_ns_id?: string | null
+          nc_ns_numero?: string | null
+          nc_ns_ubicacion?: string | null
+          nc_ns_valor?: number | null
           nota_credito_numero?: string | null
           nota_credito_valor?: number | null
           pedido_nuevo?: string | null
@@ -4571,6 +4593,7 @@ export type Database = {
           cliente_telefono?: string | null
           costo_logistica?: number | null
           creado_en?: string | null
+          cruce_ns_en?: string | null
           diferencia_valor?: number | null
           es_cambio?: boolean | null
           es_devolucion?: boolean | null
@@ -4585,8 +4608,18 @@ export type Database = {
           estado_pago?: string | null
           estado_reembolso?: string | null
           estado_reingreso?: string | null
+          factura_es_mostrador?: boolean | null
+          factura_ns_cliente?: string | null
+          factura_ns_id?: string | null
+          factura_ns_numero?: string | null
           finalizado_cliente_en?: string | null
           finalizado_tienda_en?: string | null
+          nc_ns_aplicada?: boolean | null
+          nc_ns_fecha?: string | null
+          nc_ns_id?: string | null
+          nc_ns_numero?: string | null
+          nc_ns_ubicacion?: string | null
+          nc_ns_valor?: number | null
           nota_credito_numero?: string | null
           nota_credito_valor?: number | null
           pedido_nuevo?: string | null
@@ -4816,6 +4849,79 @@ export type Database = {
           sku?: string
           tags?: string[]
           variant_id?: string
+        }
+        Relationships: []
+      }
+      shopify_reembolso_lineas: {
+        Row: {
+          cantidad: number | null
+          id: number
+          refund_id: string | null
+          sku: string | null
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad?: number | null
+          id?: number
+          refund_id?: string | null
+          sku?: string | null
+          valor?: number | null
+        }
+        Update: {
+          cantidad?: number | null
+          id?: number
+          refund_id?: string | null
+          sku?: string | null
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopify_reembolso_lineas_refund_id_fkey"
+            columns: ["refund_id"]
+            isOneToOne: false
+            referencedRelation: "shopify_reembolsos"
+            referencedColumns: ["refund_id"]
+          },
+        ]
+      }
+      shopify_reembolsos: {
+        Row: {
+          creado_en: string
+          es_online: boolean | null
+          excluido: boolean
+          motivo_exclusion: string | null
+          order_number: string | null
+          refund_id: string
+          shopify_order_id: string
+          sincronizado_en: string | null
+          uds: number
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          creado_en: string
+          es_online?: boolean | null
+          excluido?: boolean
+          motivo_exclusion?: string | null
+          order_number?: string | null
+          refund_id: string
+          shopify_order_id: string
+          sincronizado_en?: string | null
+          uds?: number
+          valor?: number
+        }
+        Update: {
+          creado_en?: string
+          es_online?: boolean | null
+          excluido?: boolean
+          motivo_exclusion?: string | null
+          order_number?: string | null
+          refund_id?: string
+          shopify_order_id?: string
+          sincronizado_en?: string | null
+          uds?: number
+          valor?: number
         }
         Relationships: []
       }
@@ -7140,6 +7246,10 @@ export type Database = {
         Args: { p_origen: string; p_source: string }
         Returns: string
       }
+      casos_cambios_garantias: {
+        Args: { p_desde?: string; p_hasta?: string }
+        Returns: Json
+      }
       catalogo_carrito_guardar: {
         Args: { p_items: Json; p_slug: string; p_token: string }
         Returns: undefined
@@ -7866,6 +7976,10 @@ export type Database = {
       marcar_pedido_ajustado: {
         Args: { p_nota?: string; p_pedido: string; p_tranid: string }
         Returns: undefined
+      }
+      marcar_reembolsos_online: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       mayorista_ordenes_resolver_padres: {
         Args: Record<PropertyKey, never>
