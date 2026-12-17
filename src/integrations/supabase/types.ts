@@ -4395,6 +4395,220 @@ export type Database = {
         }
         Relationships: []
       }
+      reverso_ticket_productos: {
+        Row: {
+          clasificacion: string | null
+          comentario_cliente: string | null
+          creado_en: string | null
+          descuento: number | null
+          es_garantia: boolean | null
+          estado_aprobacion: string | null
+          estado_calidad: string | null
+          id: string
+          linea_shopify_id: string | null
+          motivo: string | null
+          nombre: string | null
+          nombre_nuevo: string | null
+          precio_lista: number | null
+          precio_nuevo: number | null
+          precio_pagado: number | null
+          sincronizado_en: string | null
+          sku: string | null
+          sku_nuevo: string | null
+          ticket_id: string | null
+          ubicacion_nc: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          clasificacion?: string | null
+          comentario_cliente?: string | null
+          creado_en?: string | null
+          descuento?: number | null
+          es_garantia?: boolean | null
+          estado_aprobacion?: string | null
+          estado_calidad?: string | null
+          id: string
+          linea_shopify_id?: string | null
+          motivo?: string | null
+          nombre?: string | null
+          nombre_nuevo?: string | null
+          precio_lista?: number | null
+          precio_nuevo?: number | null
+          precio_pagado?: number | null
+          sincronizado_en?: string | null
+          sku?: string | null
+          sku_nuevo?: string | null
+          ticket_id?: string | null
+          ubicacion_nc?: string | null
+        }
+        Update: {
+          clasificacion?: string | null
+          comentario_cliente?: string | null
+          creado_en?: string | null
+          descuento?: number | null
+          es_garantia?: boolean | null
+          estado_aprobacion?: string | null
+          estado_calidad?: string | null
+          id?: string
+          linea_shopify_id?: string | null
+          motivo?: string | null
+          nombre?: string | null
+          nombre_nuevo?: string | null
+          precio_lista?: number | null
+          precio_nuevo?: number | null
+          precio_pagado?: number | null
+          sincronizado_en?: string | null
+          sku?: string | null
+          sku_nuevo?: string | null
+          ticket_id?: string | null
+          ubicacion_nc?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_ticket_productos_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_tickets"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
+      reverso_tickets: {
+        Row: {
+          actualizado_en: string | null
+          cliente_documento: string | null
+          cliente_email: string | null
+          cliente_nombre: string | null
+          cliente_telefono: string | null
+          costo_logistica: number | null
+          creado_en: string | null
+          diferencia_valor: number | null
+          es_cambio: boolean | null
+          es_devolucion: boolean | null
+          es_garantia: boolean | null
+          es_retracto: boolean | null
+          estado_aprobacion: string | null
+          estado_autorizacion: string | null
+          estado_calidad: string | null
+          estado_guia: string | null
+          estado_logistica: string | null
+          estado_nota_credito: string | null
+          estado_pago: string | null
+          estado_reembolso: string | null
+          estado_reingreso: string | null
+          finalizado_cliente_en: string | null
+          finalizado_tienda_en: string | null
+          nota_credito_numero: string | null
+          nota_credito_valor: number | null
+          pedido_nuevo: string | null
+          pedido_nuevo_shopify_id: string | null
+          pedido_original: string | null
+          pedido_original_shopify_id: string | null
+          raw: Json | null
+          referencia: string | null
+          secuencia: number | null
+          sincronizado_en: string | null
+          ticket_id: string
+          tipo: string | null
+          total_a_pagar: number | null
+          transportadora: string | null
+          uds_devueltas: number | null
+          uds_nuevas: number | null
+          url_reverso: string | null
+          valor_devuelto: number | null
+          valor_nuevo: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string | null
+          cliente_documento?: string | null
+          cliente_email?: string | null
+          cliente_nombre?: string | null
+          cliente_telefono?: string | null
+          costo_logistica?: number | null
+          creado_en?: string | null
+          diferencia_valor?: number | null
+          es_cambio?: boolean | null
+          es_devolucion?: boolean | null
+          es_garantia?: boolean | null
+          es_retracto?: boolean | null
+          estado_aprobacion?: string | null
+          estado_autorizacion?: string | null
+          estado_calidad?: string | null
+          estado_guia?: string | null
+          estado_logistica?: string | null
+          estado_nota_credito?: string | null
+          estado_pago?: string | null
+          estado_reembolso?: string | null
+          estado_reingreso?: string | null
+          finalizado_cliente_en?: string | null
+          finalizado_tienda_en?: string | null
+          nota_credito_numero?: string | null
+          nota_credito_valor?: number | null
+          pedido_nuevo?: string | null
+          pedido_nuevo_shopify_id?: string | null
+          pedido_original?: string | null
+          pedido_original_shopify_id?: string | null
+          raw?: Json | null
+          referencia?: string | null
+          secuencia?: number | null
+          sincronizado_en?: string | null
+          ticket_id: string
+          tipo?: string | null
+          total_a_pagar?: number | null
+          transportadora?: string | null
+          uds_devueltas?: number | null
+          uds_nuevas?: number | null
+          url_reverso?: string | null
+          valor_devuelto?: number | null
+          valor_nuevo?: number | null
+        }
+        Update: {
+          actualizado_en?: string | null
+          cliente_documento?: string | null
+          cliente_email?: string | null
+          cliente_nombre?: string | null
+          cliente_telefono?: string | null
+          costo_logistica?: number | null
+          creado_en?: string | null
+          diferencia_valor?: number | null
+          es_cambio?: boolean | null
+          es_devolucion?: boolean | null
+          es_garantia?: boolean | null
+          es_retracto?: boolean | null
+          estado_aprobacion?: string | null
+          estado_autorizacion?: string | null
+          estado_calidad?: string | null
+          estado_guia?: string | null
+          estado_logistica?: string | null
+          estado_nota_credito?: string | null
+          estado_pago?: string | null
+          estado_reembolso?: string | null
+          estado_reingreso?: string | null
+          finalizado_cliente_en?: string | null
+          finalizado_tienda_en?: string | null
+          nota_credito_numero?: string | null
+          nota_credito_valor?: number | null
+          pedido_nuevo?: string | null
+          pedido_nuevo_shopify_id?: string | null
+          pedido_original?: string | null
+          pedido_original_shopify_id?: string | null
+          raw?: Json | null
+          referencia?: string | null
+          secuencia?: number | null
+          sincronizado_en?: string | null
+          ticket_id?: string
+          tipo?: string | null
+          total_a_pagar?: number | null
+          transportadora?: string | null
+          uds_devueltas?: number | null
+          uds_nuevas?: number | null
+          url_reverso?: string | null
+          valor_devuelto?: number | null
+          valor_nuevo?: number | null
+        }
+        Relationships: []
+      }
       role_permissions: {
         Row: {
           action_key: string
@@ -7672,6 +7886,7 @@ export type Database = {
           venta_promedio_dia: number
         }[]
       }
+      motivo_grupo_reverso: { Args: { p_motivo: string }; Returns: string }
       motivo_nota_descuento: { Args: { p_nota: string }; Returns: string }
       normalizar_lote_nombres: {
         Args: { p_nombres: string[] }
@@ -8092,6 +8307,10 @@ export type Database = {
           vendido_90: number
           vendido_total: number
         }[]
+      }
+      reporte_cambios_garantias: {
+        Args: { p_categoria?: string; p_desde?: string; p_hasta?: string }
+        Returns: Json
       }
       reporte_cierre_coleccion_categoria_coleccion: {
         Args: {
