@@ -74,6 +74,7 @@ export default function CrmTiendasPage() {
       s ? { clientes: s.clientes.filter((c) => c.celular !== celular), total: Math.max(0, s.total - 1) } : s);
     ponerFreno(f);
     qc.invalidateQueries({ queryKey: ["crm-biblioteca"] });
+    qc.invalidateQueries({ queryKey: ["crm-enviados", location] });
     setCliente(null);
   };
 
@@ -117,7 +118,7 @@ export default function CrmTiendasPage() {
                     cargando={segmento.isLoading} error={segmento.error ? errMsg(segmento.error) : null} onElegir={setCliente}
                   />
                 </TabsContent>
-                <TabsContent value="enviados" className="pt-2"><EnviadosTab /></TabsContent>
+                <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
                 <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
               </Tabs>
             )}

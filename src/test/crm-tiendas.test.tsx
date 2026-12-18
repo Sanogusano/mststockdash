@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,8 +22,8 @@ vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { ch
 import CrmTiendasPage from "@/pages/CrmTiendas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
-  celularOculto, cuerpoMensaje, enlaceCatalogo, filtrarClientes, mensajeMotivo, mmss, puedeEnviar, rutaForzada, rutaInicial,
-  rutaPieza, segundosRestantes, textoFreno, urlWhatsappWeb, validarArchivoPieza, type ClienteCrm, type Freno,
+  celularOculto, cuerpoMensaje, enlaceCatalogo, fechaHoraEnvio, filtrarClientes, mensajeMotivo, mmss, puedeEnviar, rutaForzada, rutaInicial,
+  rutaPieza, segundosRestantes, textoFreno, totalesEnviados, urlWhatsappWeb, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
 } from "@/lib/crm-tiendas";
 
 const freno: Freno = { puede: true, espera_seg: 0, enviados_hora: 3, max_hora: 20, enviados_dia: 12, max_dia: 60, tope_dia: false };
@@ -71,6 +71,14 @@ describe("reglas de CRM Tiendas", () => {
     });
     expect(cuerpoMensaje({ ...base, enfoque: "novedades" })).toMatchObject({ bono: null, compra_minima: null });
   });
+  it("calcula los totales visibles y presenta la fecha en hora de Bogotá", () => {
+    const envios = [
+      { abrio: true, pidio: true }, { abrio: false, pidio: false }, { abrio: true, pidio: false },
+    ] as EnvioCrm[];
+    expect(totalesEnviados(envios)).toEqual({ enviados: 3, abrieron: 2, pidieron: 1, pctAbrio: 67, pctPidio: 33 });
+    expect(totalesEnviados([])).toEqual({ enviados: 0, abrieron: 0, pidieron: 0, pctAbrio: 0, pctPidio: 0 });
+    expect(fechaHoraEnvio("2026-12-18T19:17:00Z")).toBe("18/12 14:17");
+  });
   it("valida tipo y tamaño de la pieza y arma su ruta", () => {
     const MB = 1024 * 1024;
     expect(validarArchivoPieza({ type: "image/webp", size: 5 * MB })).toBeNull();
@@ -112,6 +120,12 @@ describe("página CRM Tiendas", () => {
       if (fn === "crm_catalogo_tienda") return { data: { slug: "abc1234" }, error: null };
       if (fn === "catalogo_destinatario_crear") return { data: { token: "tok12345" }, error: null };
       if (fn === "crm_registrar_envio") return { data: envio, error: null };
+      if (fn === "crm_enviados") return { data: { envios: [
+        { id: 1, enviado_en: "2026-12-18T19:17:00Z", cliente: "Ana Pérez", celular: "300 •••• 567", enfoque: "bono", bono: 40000,
+          compra_minima: 250000, asesora: "Sara", activacion: "Bono diciembre", abrio: true, aperturas: 3, pidio: true },
+        { id: 2, enviado_en: "2026-12-17T14:05:00Z", cliente: "Luz Gómez", celular: "311 •••• 543", enfoque: "novedades", bono: null,
+          compra_minima: null, asesora: null, activacion: null, abrio: false, aperturas: 0, pidio: false },
+      ] }, error: null };
       return { data: null, error: { message: `sin mock: ${fn}` } };
     });
     mocks.invoke.mockResolvedValue({ data: { ok: true, mensaje: "Hola Ana, te escribe Sara" }, error: null });
@@ -157,10 +171,34 @@ describe("página CRM Tiendas", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("crm_registrar_envio", {
       p_location: "69531238615", p_celular: "573001234567", p_enfoque: "bono", p_bono: 40000, p_compra_minima: 250000,
       p_mensaje: "Hola Ana, te escribe Sara", p_slug: "abc1234", p_token: "tok12345", p_pieza_id: null,
+      p_asesora_nombre: "Sara",
     });
     await waitFor(() => expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument());
     expect(screen.getByText("Luz Gómez")).toBeInTheDocument();
     expect(await screen.findByText("Enviados hoy 13/60 · esta hora 3/20")).toBeInTheDocument();
+  });
+
+  it("lista los envíos con la asesora, las aperturas, los pedidos y sus totales", async () => {
+    montar("/crm-tiendas?tab=enviados");
+    expect(await screen.findByRole("columnheader", { name: "Abrió catálogo" })).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith("crm_enviados", { p_location: "69531238615", p_limite: 200 });
+
+    const resumen = screen.getByLabelText("Totales del período visible");
+    expect(within(resumen).getByText("2")).toBeInTheDocument();
+    expect(within(resumen).getAllByText("50%")).toHaveLength(2);
+
+    const fila = screen.getByText("Ana Pérez").closest("tr")!;
+    expect(within(fila).getByText("18/12 14:17")).toBeInTheDocument();
+    expect(within(fila).getByText("300 •••• 567")).toBeInTheDocument();
+    expect(within(fila).getByText("Bono")).toBeInTheDocument();
+    expect(within(fila).getByText("$ 40.000")).toBeInTheDocument();
+    expect(within(fila).getByText("Mín. $ 250.000")).toBeInTheDocument();
+    expect(within(fila).getByText("Sara")).toBeInTheDocument();
+    expect(within(fila).getByText("Bono diciembre")).toBeInTheDocument();
+    expect(within(fila).getByText("✓ 3 aperturas")).toBeInTheDocument();
+    expect(within(fila).getByText("✓")).toBeInTheDocument();
+    expect(screen.getByText("Luz Gómez")).toBeInTheDocument();
+    expect(screen.queryByText(/falta la función/)).not.toBeInTheDocument();
   });
 
   it("si el cliente está en cooldown no abre WhatsApp y lo explica", async () => {

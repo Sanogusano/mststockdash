@@ -109,6 +109,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         p_location: location, p_celular: cliente.celular, p_enfoque: enfoque,
         p_bono: montosEnvio(enfoque, bono, compraMinima).bono, p_compra_minima: montosEnvio(enfoque, bono, compraMinima).compra_minima,
         p_mensaje: mensaje, p_slug: enlace?.slug ?? null, p_token: enlace?.token ?? null, p_pieza_id: pieza?.id ?? null,
+        p_asesora_nombre: asesora.trim(),
       });
       if (error) throw error;
       return (data ?? {}) as RespuestaEnvio;

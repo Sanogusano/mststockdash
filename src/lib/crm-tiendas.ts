@@ -33,6 +33,32 @@ export type Pieza = {
   creado_por: string | null; creado_en: string; usos: number;
 };
 export type Biblioteca = { activaciones: Activacion[]; meses: string[]; piezas: Pieza[] };
+export type EnvioCrm = {
+  id?: number | string; enviado_en: string; cliente: string | null; celular: string | null;
+  enfoque: string | null; bono: number | null; compra_minima: number | null; asesora: string | null;
+  activacion: string | null; abrio: boolean | null; aperturas: number | null; pidio: boolean | null;
+};
+
+/** Totales de los envíos que entrega crm_enviados para la tienda visible. */
+export function totalesEnviados(envios: EnvioCrm[]) {
+  const enviados = envios.length;
+  const abrieron = envios.filter((e) => e.abrio).length;
+  const pidieron = envios.filter((e) => e.pidio).length;
+  const pct = (n: number) => enviados ? Math.round((n / enviados) * 100) : 0;
+  return { enviados, abrieron, pidieron, pctAbrio: pct(abrieron), pctPidio: pct(pidieron) };
+}
+
+/** Fecha del envío en Bogotá: dd/mm hh:mm. */
+export function fechaHoraEnvio(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return "—";
+  const partes = new Intl.DateTimeFormat("es-CO", {
+    timeZone: "America/Bogota", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(fecha);
+  const parte = (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? "";
+  return `${parte("day")}/${parte("month")} ${parte("hour")}:${parte("minute")}`;
+}
 
 /** Valores que se envían como enfoque a crm-mensaje y crm_registrar_envio. */
 export const ENFOQUES = [
