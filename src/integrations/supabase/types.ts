@@ -4395,6 +4395,60 @@ export type Database = {
         }
         Relationships: []
       }
+      reverso_nc_creadas: {
+        Row: {
+          creado_en: string | null
+          creado_por: string | null
+          creado_por_email: string | null
+          error: string | null
+          estado: string
+          id: number
+          nc_ns_id: string | null
+          nc_ns_numero: string | null
+          payload: Json | null
+          ticket_id: string
+          ubicacion_ns: string
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          creado_en?: string | null
+          creado_por?: string | null
+          creado_por_email?: string | null
+          error?: string | null
+          estado?: string
+          id?: number
+          nc_ns_id?: string | null
+          nc_ns_numero?: string | null
+          payload?: Json | null
+          ticket_id: string
+          ubicacion_ns: string
+          valor?: number | null
+        }
+        Update: {
+          creado_en?: string | null
+          creado_por?: string | null
+          creado_por_email?: string | null
+          error?: string | null
+          estado?: string
+          id?: number
+          nc_ns_id?: string | null
+          nc_ns_numero?: string | null
+          payload?: Json | null
+          ticket_id?: string
+          ubicacion_ns?: string
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_nc_creadas_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_tickets"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
       reverso_ticket_productos: {
         Row: {
           clasificacion: string | null
@@ -4516,6 +4570,13 @@ export type Database = {
           pedido_original: string | null
           pedido_original_shopify_id: string | null
           raw: Json | null
+          reemplazo_fecha: string | null
+          reemplazo_order_id: string | null
+          reemplazo_order_number: string | null
+          reemplazo_revisado_en: string | null
+          reemplazo_tipo: string | null
+          reemplazo_valor: number | null
+          reemplazo_vendedor: string | null
           referencia: string | null
           secuencia: number | null
           sincronizado_en: string | null
@@ -4572,6 +4633,13 @@ export type Database = {
           pedido_original?: string | null
           pedido_original_shopify_id?: string | null
           raw?: Json | null
+          reemplazo_fecha?: string | null
+          reemplazo_order_id?: string | null
+          reemplazo_order_number?: string | null
+          reemplazo_revisado_en?: string | null
+          reemplazo_tipo?: string | null
+          reemplazo_valor?: number | null
+          reemplazo_vendedor?: string | null
           referencia?: string | null
           secuencia?: number | null
           sincronizado_en?: string | null
@@ -4627,6 +4695,13 @@ export type Database = {
           pedido_original?: string | null
           pedido_original_shopify_id?: string | null
           raw?: Json | null
+          reemplazo_fecha?: string | null
+          reemplazo_order_id?: string | null
+          reemplazo_order_number?: string | null
+          reemplazo_revisado_en?: string | null
+          reemplazo_tipo?: string | null
+          reemplazo_valor?: number | null
+          reemplazo_vendedor?: string | null
           referencia?: string | null
           secuencia?: number | null
           sincronizado_en?: string | null
