@@ -1733,16 +1733,20 @@ export type Database = {
       }
       crm_contactos: {
         Row: {
+          anulado_en: string | null
+          anulado_por: string | null
           asesora: string | null
           asesora_email: string | null
           asesora_nombre: string | null
           bono_valor: number | null
           catalogo_slug: string | null
           celular: string | null
+          celular_prueba: string | null
           compra_minima: number | null
           destinatario_token: string | null
           enfoque: string | null
           enviado_en: string
+          es_prueba: boolean
           id: number
           location_id: string
           mensaje: string | null
@@ -1750,32 +1754,40 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          anulado_en?: string | null
+          anulado_por?: string | null
           asesora?: string | null
           asesora_email?: string | null
           asesora_nombre?: string | null
           bono_valor?: number | null
           catalogo_slug?: string | null
           celular?: string | null
+          celular_prueba?: string | null
           compra_minima?: number | null
           destinatario_token?: string | null
           enfoque?: string | null
           enviado_en?: string
+          es_prueba?: boolean
           id?: number
           location_id: string
           mensaje?: string | null
           pieza_id?: string | null
         }
         Update: {
+          anulado_en?: string | null
+          anulado_por?: string | null
           asesora?: string | null
           asesora_email?: string | null
           asesora_nombre?: string | null
           bono_valor?: number | null
           catalogo_slug?: string | null
           celular?: string | null
+          celular_prueba?: string | null
           compra_minima?: number | null
           destinatario_token?: string | null
           enfoque?: string | null
           enviado_en?: string
+          es_prueba?: boolean
           id?: number
           location_id?: string
           mensaje?: string | null
@@ -8041,6 +8053,7 @@ export type Database = {
         }[]
       }
       crm_activacion_crear: { Args: { p_nombre: string }; Returns: Json }
+      crm_anular_envio: { Args: { p_id: number }; Returns: Json }
       crm_biblioteca: {
         Args: { p_activacion_id?: number; p_mes?: string }
         Returns: Json
@@ -8067,11 +8080,13 @@ export type Database = {
           p_asesora_nombre?: string
           p_bono: number
           p_celular: string
+          p_celular_prueba?: string
           p_compra_minima: number
           p_enfoque: string
           p_location: string
           p_mensaje: string
           p_pieza_id?: string
+          p_prueba?: boolean
           p_slug: string
           p_token: string
         }
