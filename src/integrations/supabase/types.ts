@@ -8168,6 +8168,10 @@ export type Database = {
         }
         Returns: Json
       }
+      crm_puede_subir_piezas: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       crm_recalcular: { Args: Record<PropertyKey, never>; Returns: Json }
       crm_registrar_envio: {
         Args: {
