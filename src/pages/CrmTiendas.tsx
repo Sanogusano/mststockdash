@@ -89,7 +89,7 @@ export default function CrmTiendasPage() {
     ponerFreno(f);
     qc.invalidateQueries({ queryKey: ["crm-biblioteca"] });
     qc.invalidateQueries({ queryKey: ["crm-enviados", location] });
-    setCliente(null);
+    // El panel sigue abierto: ahí queda el enlace para abrir el chat.
   };
 
   const f = freno.data;

@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import {
   CLAVE_ASESORA, ENFOQUES, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
-  urlWhatsappWeb, type ClienteCrm, type Enfoque, type Freno,
+  urlWhatsapp, type ClienteCrm, type Enfoque, type Freno,
 } from "@/lib/crm-tiendas";
 import { formatCOP } from "@/lib/catalogo";
 import { Aviso, WhatsappIcon, cargarBiblioteca, errMsg, rpc, urlPieza, useToastError } from "./comun";
@@ -91,6 +91,8 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   const [editando, setEditando] = useState(false);
   const [enlace, setEnlace] = useState<Enlace | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
+  // Enlace del chat; solo existe cuando el envío quedó registrado.
+  const [chat, setChat] = useState<string | null>(null);
 
   useEffect(() => { try { localStorage.setItem(CLAVE_ASESORA, asesora); } catch { /* sin almacenamiento */ } }, [asesora]);
 
@@ -139,27 +141,24 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
     },
   });
 
-  const abrirWhatsapp = () => {
-    if (enviar.isPending) return;
+  const registrar = () => {
+    if (enviar.isPending || chat) return;
     setMotivo(null);
-    // La pestaña se abre con el clic para que el navegador no la bloquee; solo se usa si el envío queda registrado.
-    const pestana = window.open("", "_blank");
     enviar.mutate(undefined, {
       onSuccess: (r) => {
         if (r.ok === true) {
-          const url = urlWhatsappWeb(cliente.celular, mensaje);
-          if (pestana) pestana.location.href = url; else window.open(url, "_blank");
+          setChat(urlWhatsapp(cliente.celular, mensaje));
+          setEditando(false);
           toast.success(`Mensaje registrado · ${cliente.nombre || "Sin nombre"}`);
           onEnviado(cliente.celular, r.freno);
           return;
         }
-        pestana?.close();
         const texto = mensajeMotivo(r.motivo);
         setMotivo(texto);
         toast.error(texto);
         if (r.freno) onFreno(r.freno);
       },
-      onError: (e) => { pestana?.close(); toast.error(errMsg(e)); },
+      onError: (e) => toast.error(errMsg(e)),
     });
   };
 
@@ -274,8 +273,8 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
-              <Button type="button" variant="outline" className="h-11 text-base" disabled={sinNombre} onClick={() => generar.mutate()}><RefreshCw className="mr-2 h-4 w-4" />Regenerar</Button>
-              <Button type="button" variant="outline" className="h-11 text-base" onClick={() => setEditando((v) => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Ver vista previa" : "Editar"}</Button>
+              <Button type="button" variant="outline" className="h-11 text-base" disabled={sinNombre || !!chat} onClick={() => generar.mutate()}><RefreshCw className="mr-2 h-4 w-4" />Regenerar</Button>
+              <Button type="button" variant="outline" className="h-11 text-base" disabled={!!chat} onClick={() => setEditando((v) => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Ver vista previa" : "Editar"}</Button>
             </div>
           </div>
         )}
@@ -295,10 +294,22 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
             </div>
           ))}
           {motivo && <Aviso tono="ambar">{motivo}</Aviso>}
-          <Button type="button" className="h-14 w-full bg-emerald-600 text-lg tabular-nums text-white hover:bg-emerald-700" disabled={!listo || !frenoOk || enviar.isPending} onClick={abrirWhatsapp}>
-            {enviar.isPending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <WhatsappIcon className="mr-2 h-5 w-5" />}
-            {freno?.tope_dia ? "Se alcanzó el máximo de hoy" : enEspera ? `Abrir en WhatsApp en ${mmss(restante)}` : "Abrir en WhatsApp"}
-          </Button>
+          {chat ? (
+            <>
+              <p role="status" className="text-sm font-medium text-emerald-700">Envío registrado. Abre el chat para enviar el mensaje.</p>
+              <a
+                href={chat} target="_blank" rel="noopener noreferrer"
+                className="flex h-14 w-full items-center justify-center rounded-md bg-[#25D366] text-lg font-medium text-white transition-colors hover:bg-[#1ebe5a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <WhatsappIcon className="mr-2 h-5 w-5" />Abrir chat en WhatsApp
+              </a>
+            </>
+          ) : (
+            <Button type="button" className="h-14 w-full bg-slate-900 text-lg tabular-nums text-white hover:bg-slate-800" disabled={!listo || !frenoOk || enviar.isPending} onClick={registrar}>
+              {enviar.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
+              {freno?.tope_dia ? "Se alcanzó el máximo de hoy" : enEspera ? `Registrar y preparar envío en ${mmss(restante)}` : "Registrar y preparar envío"}
+            </Button>
+          )}
           <p className="text-sm text-muted-foreground">Envía desde el WhatsApp Web de la tienda; así las respuestas llegan a la línea de la tienda</p>
         </div>
       </Paso>

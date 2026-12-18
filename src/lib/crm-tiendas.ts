@@ -155,8 +155,9 @@ export function mensajeMotivo(motivo: string | null | undefined): string {
 
 /** Misma ruta del catálogo de personal shopper, con el token del destinatario. */
 export const enlaceCatalogo = (slug: string, token: string) => `${catalogoPublicoUrl(slug)}?r=${token}`;
-export const urlWhatsappWeb = (celular: string, mensaje: string) =>
-  `https://web.whatsapp.com/send?phone=${celular.replace(/\D/g, "")}&text=${encodeURIComponent(mensaje)}`;
+/** Enlace real de WhatsApp: lo abre la asesora con su propio clic, nunca el código. */
+export const urlWhatsapp = (celular: string, mensaje: string) =>
+  `https://api.whatsapp.com/send?phone=${celular.replace(/\D/g, "")}&text=${encodeURIComponent(mensaje)}`;
 
 const montoONull = (v: string) => { const n = Number(String(v).replace(/\D/g, "")); return n > 0 ? n : null; };
 /** Bono y compra mínima solo viajan cuando el enfoque es Bono. */

@@ -24,7 +24,7 @@ import CrmTiendasPage from "@/pages/CrmTiendas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
   aperturas7d, celularOculto, conteosRango, cuerpoMensaje, enlaceCatalogo, esDormido, esPiezaDelMes, fechaHoraEnvio, filtrarClientes, iniciales,
-  mensajeMotivo, mmss, ordenarClientes, puedeEnviar, rutaForzada, rutaInicial, rutaPieza, segundosRestantes, totalesEnviados, urlWhatsappWeb, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
+  mensajeMotivo, mmss, ordenarClientes, puedeEnviar, rutaForzada, rutaInicial, rutaPieza, segundosRestantes, totalesEnviados, urlWhatsapp, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
 } from "@/lib/crm-tiendas";
 
 const freno: Freno = { puede: true, espera_seg: 0, enviados_hora: 3, max_hora: 20, enviados_dia: 12, max_dia: 60, tope_dia: false };
@@ -91,9 +91,9 @@ describe("reglas de CRM Tiendas", () => {
     expect(mensajeMotivo("tope_dia")).toBe("Se alcanzó el máximo de hoy");
     expect(mensajeMotivo("cooldown")).toBe("A este cliente ya se le escribió hace poco");
   });
-  it("arma el enlace del catálogo, el de WhatsApp Web y el cuerpo de crm-mensaje", () => {
+  it("arma el enlace del catálogo, el de WhatsApp y el cuerpo de crm-mensaje", () => {
     expect(enlaceCatalogo("abc1234", "tok12345")).toBe("https://monasterysmart.shop/c/abc1234?r=tok12345");
-    expect(urlWhatsappWeb("573001234567", "Hola Ana & cía")).toBe("https://web.whatsapp.com/send?phone=573001234567&text=Hola%20Ana%20%26%20c%C3%ADa");
+    expect(urlWhatsapp("+57 300 123-4567", "Hola Ana & cía")).toBe("https://api.whatsapp.com/send?phone=573001234567&text=Hola%20Ana%20%26%20c%C3%ADa");
     const base = { location: "69531238615", celular: ana.celular, bono: "40000", compraMinima: "250000", enlace: "https://x", asesora: " Sara ", pieza: null };
     expect(cuerpoMensaje({ ...base, enfoque: "bono" })).toEqual({
       location_id: "69531238615", celular: ana.celular, enfoque: "bono", bono: 40000, compra_minima: 250000,
@@ -221,9 +221,8 @@ describe("página CRM Tiendas", () => {
     expect(screen.getByTestId("burbuja-whatsapp")).toHaveTextContent("Hola Ana, soy Sara");
   });
 
-  it("genera el mensaje, registra el envío, abre WhatsApp Web y quita al cliente", async () => {
-    const pestana = { location: { href: "" }, close: vi.fn() };
-    vi.spyOn(window, "open").mockReturnValue(pestana as unknown as Window);
+  it("genera el mensaje, registra el envío, deja el enlace real de WhatsApp y quita al cliente", async () => {
+    const abrir = vi.spyOn(window, "open");
     await generar();
     expect(localStorage.getItem("crm_tiendas_asesora")).toBe("Sara");
     expect(mocks.invoke).toHaveBeenCalledWith("crm-mensaje", { body: {
@@ -231,14 +230,21 @@ describe("página CRM Tiendas", () => {
       enlace: "https://monasterysmart.shop/c/abc1234?r=tok12345", asesora_nombre: "Sara", con_pieza: false, activacion: null,
     } });
     expect(screen.getByRole("button", { name: "Regenerar" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir en WhatsApp" }));
-    await waitFor(() => expect(pestana.location.href).toBe(`https://web.whatsapp.com/send?phone=573001234567&text=${encodeURIComponent("Hola Ana, te escribe Sara")}`));
+    expect(screen.queryByRole("link", { name: "Abrir chat en WhatsApp" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar y preparar envío" }));
+    const chat = await screen.findByRole("link", { name: "Abrir chat en WhatsApp" });
+    expect(chat).toHaveAttribute("href", `https://api.whatsapp.com/send?phone=573001234567&text=${encodeURIComponent("Hola Ana, te escribe Sara")}`);
+    expect(chat).toHaveAttribute("target", "_blank");
+    expect(chat).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("button", { name: "Registrar y preparar envío" })).not.toBeInTheDocument();
+    expect(abrir).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledWith("crm_registrar_envio", {
       p_location: "69531238615", p_celular: "573001234567", p_enfoque: "bono", p_bono: 40000, p_compra_minima: 250000,
       p_mensaje: "Hola Ana, te escribe Sara", p_slug: "abc1234", p_token: "tok12345", p_pieza_id: null,
       p_asesora_nombre: "Sara",
     });
-    await waitFor(() => expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument());
+    await waitFor(() => expect(Array.from(document.querySelectorAll("li")).some((li) => li.textContent?.includes("Ana Pérez"))).toBe(false));
+    expect(screen.getByRole("link", { name: "Abrir chat en WhatsApp" })).toBeInTheDocument();
     expect(mocks.toast.success).toHaveBeenCalledWith("Mensaje registrado · Ana Pérez");
     expect(screen.getByText("Luz Gómez")).toBeInTheDocument();
     expect(await screen.findByText("13/60")).toBeInTheDocument();
@@ -267,16 +273,16 @@ describe("página CRM Tiendas", () => {
     expect(screen.queryByText(/falta la función/)).not.toBeInTheDocument();
   });
 
-  it("si el cliente está en cooldown no abre WhatsApp y lo explica", async () => {
-    const pestana = { location: { href: "" }, close: vi.fn() };
-    vi.spyOn(window, "open").mockReturnValue(pestana as unknown as Window);
+  it("si el cliente está en cooldown no aparece el enlace de WhatsApp y lo explica", async () => {
+    const abrir = vi.spyOn(window, "open");
     envio = { ok: false, motivo: "cooldown" };
     await generar();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir en WhatsApp" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar y preparar envío" }));
     expect(await screen.findByText("A este cliente ya se le escribió hace poco")).toBeInTheDocument();
     expect(mocks.toast.error).toHaveBeenCalledWith("A este cliente ya se le escribió hace poco");
-    expect(pestana.close).toHaveBeenCalled();
-    expect(pestana.location.href).toBe("");
+    expect(screen.queryByRole("link", { name: "Abrir chat en WhatsApp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar y preparar envío" })).toBeInTheDocument();
+    expect(abrir).not.toHaveBeenCalled();
   });
 
   it("muestra tal cual el error de crm-mensaje y no deja enviar sin mensaje", async () => {
@@ -284,6 +290,6 @@ describe("página CRM Tiendas", () => {
     await abrirPanel();
     fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Se acabó el cupo de mensajes de hoy"));
-    expect(screen.getByRole("button", { name: "Abrir en WhatsApp" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Registrar y preparar envío" })).toBeDisabled();
   });
 });
