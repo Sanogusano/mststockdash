@@ -37,7 +37,8 @@ function estiloAccion(accion: string) {
   return "border-primary/20 bg-primary/5 text-primary";
 }
 
-export function PresupuestosHistorial() {
+/** Con `tienda` (rol tienda) solo se consultan los cambios del presupuesto de esa tienda. */
+export function PresupuestosHistorial({ tienda }: { tienda?: { nombre: string } } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const actual = useMemo(() => periodoActualBogota(), []);
   const anioParam = Number(searchParams.get("historial_anio"));
@@ -45,15 +46,14 @@ export function PresupuestosHistorial() {
   const tipoParam = searchParams.get("historial_tipo") as TipoHistorialFiltro | null;
   const anio = Number.isInteger(anioParam) && anioParam > 0 ? anioParam : actual.anio;
   const mes = Number.isInteger(mesParam) && mesParam >= 1 && mesParam <= 12 ? mesParam : actual.mes;
-  const tipo: TipoHistorialFiltro = tipoParam && TIPOS.includes(tipoParam) ? tipoParam : "todos";
+  const tipo: TipoHistorialFiltro = tienda ? "tienda" : tipoParam && TIPOS.includes(tipoParam) ? tipoParam : "todos";
 
   const { data: rows = [], isLoading, error } = useQuery({
-    queryKey: ["presupuestos-historial"],
+    queryKey: ["presupuestos-historial", tienda?.nombre ?? null],
     queryFn: async () => {
-      const { data, error: queryError } = await supabase
-        .from("presupuestos_historial")
-        .select(COLUMNAS)
-        .order("cambiado_en", { ascending: false });
+      let consulta = supabase.from("presupuestos_historial").select(COLUMNAS);
+      if (tienda) consulta = consulta.eq("tipo", "tienda").eq("nombre_identificador", tienda.nombre);
+      const { data, error: queryError } = await consulta.order("cambiado_en", { ascending: false });
       if (queryError) throw queryError;
       return (data ?? []) as PresupuestoHistorialRow[];
     },
@@ -89,7 +89,7 @@ export function PresupuestosHistorial() {
           </CardTitle>
           <p className="text-sm text-muted-foreground">Consulta los ajustes de presupuesto. Solo lectura.</p>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
+        <CardContent className={cn("grid gap-4", tienda ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
           <div className="space-y-2">
             <Label htmlFor="historial-anio">Año</Label>
             <Select value={String(anio)} onValueChange={(valor) => cambiarFiltro("historial_anio", valor)}>
@@ -110,6 +110,7 @@ export function PresupuestosHistorial() {
               </SelectContent>
             </Select>
           </div>
+          {!tienda && (
           <div className="space-y-2">
             <Label htmlFor="historial-tipo">Tipo</Label>
             <Select value={tipo} onValueChange={(valor) => cambiarFiltro("historial_tipo", valor)}>
@@ -122,6 +123,7 @@ export function PresupuestosHistorial() {
               </SelectContent>
             </Select>
           </div>
+          )}
         </CardContent>
       </Card>
 

@@ -12,6 +12,8 @@ import { ChevronRight, Download, FileText, Globe, Store } from "lucide-react";
 import { exportarExcel, exportarPDF, nombreArchivo, type Celda } from "@/lib/distribucion-export";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useTiendaFija } from "@/hooks/useTiendaFija";
+import { AvisoTiendaFija } from "@/components/dashboard/AvisoTiendaFija";
 
 type Tienda = Database["public"]["Functions"]["reporte_asignacion_tienda"]["Returns"][number];
 type LineaRow = Database["public"]["Functions"]["reporte_asignacion_lineas"]["Returns"][number];
@@ -348,7 +350,7 @@ const brechaColumns: [string, string][] = [
   ["refs_evaluadas", "Refs evaluadas"], ["refs_sanas", "Refs sanas"], ["refs_agotadas", "Refs agotadas"], ["refs_sobradas", "Refs sobradas"],
 ];
 
-function BloqueBrecha({ coleccion, locationId, subtitle }: { coleccion: string; locationId: string | null; subtitle: string }) {
+function BloqueBrecha({ coleccion, locationId, subtitle, soloLectura = false, activo = true }: { coleccion: string; locationId: string | null; subtitle: string; soloLectura?: boolean; activo?: boolean }) {
   const [dimension, setDimension] = useState("linea");
   const q = useQuery({
     queryKey: ["asignacion-brecha", dimension, coleccion, locationId],
@@ -362,6 +364,7 @@ function BloqueBrecha({ coleccion, locationId, subtitle }: { coleccion: string; 
       if (error) throw error;
       return [...(data ?? [])].sort((a, b) => num(b.uds_exceso) - num(a.uds_exceso));
     },
+    enabled: activo,
     staleTime: 300000,
   });
 
@@ -388,7 +391,7 @@ function BloqueBrecha({ coleccion, locationId, subtitle }: { coleccion: string; 
               </Button>
             ))}
           </div>
-          <Exportaciones title="Brecha" columns={brechaColumns} rows={q.data ?? []} subtitle={subtitle} />
+          {!soloLectura && <Exportaciones title="Brecha" columns={brechaColumns} rows={q.data ?? []} subtitle={subtitle} />}
         </div>
       </div>
 
@@ -488,6 +491,11 @@ export default function AsignacionTiendaPage() {
   const { locationId: rutaLocationId } = useParams<{ locationId: string }>();
   const coleccion = params.get("coleccion") || "";
   const locationId = rutaLocationId || "";
+  // Rol tienda: solo consulta la asignación de su tienda, sin selector, sin exportar y sin datos de otras tiendas.
+  const tiendaFija = useTiendaFija();
+  const soloLectura = tiendaFija.fija;
+  const bloqueada = tiendaFija.fija && (!tiendaFija.locationId || locationId !== tiendaFija.locationId);
+  const puedeConsultar = tiendaFija.listo && !bloqueada;
 
   const setKeys = (entries: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -526,20 +534,23 @@ export default function AsignacionTiendaPage() {
 
 
   const resumenQ = useQuery({
-    queryKey: ["asignacion-resumen", coleccion],
+    queryKey: ["asignacion-resumen", coleccion, soloLectura ? locationId : null],
+    enabled: puedeConsultar,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("reporte_asignacion_resumen", { p_coleccion: coleccion || null });
       if (error) throw error;
-      return [...(data ?? [])].sort((a, b) => num(b.uds_asignadas) - num(a.uds_asignadas));
+      return [...(data ?? [])]
+        .filter((t) => !soloLectura || t.location_id === locationId)
+        .sort((a, b) => num(b.uds_asignadas) - num(a.uds_asignadas));
     },
     staleTime: 300000,
   });
 
   const tiendasQ = useQuery({
-    queryKey: ["asignacion-tiendas", coleccion],
-    enabled: !!coleccion,
+    queryKey: ["asignacion-tiendas", coleccion, soloLectura ? locationId : null],
+    enabled: !!coleccion && puedeConsultar,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("reporte_asignacion_tienda", { p_coleccion: coleccion, p_location_id: null });
+      const { data, error } = await supabase.rpc("reporte_asignacion_tienda", { p_coleccion: coleccion, p_location_id: soloLectura ? locationId : null });
       if (error) throw error;
       return [...(data ?? [])].sort((a, b) => num(b.uds_asignadas) - num(a.uds_asignadas));
     },
@@ -554,7 +565,7 @@ export default function AsignacionTiendaPage() {
 
   const lineasQ = useQuery({
     queryKey: ["asignacion-lineas", coleccion, locationId],
-    enabled: !!coleccion && !!locationId,
+    enabled: !!coleccion && !!locationId && puedeConsultar,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("reporte_asignacion_lineas", { p_coleccion: coleccion, p_location_id: locationId, p_limite: 6 });
       if (error) throw error;
@@ -566,7 +577,7 @@ export default function AsignacionTiendaPage() {
   const nombreTienda =
     detalle?.tienda ?? (resumenQ.data ?? []).find((t) => t.location_id === locationId)?.tienda ?? "";
   const subtitle = `${coleccion || "Todas las colecciones"}${nombreTienda ? ` · ${nombreTienda}` : ""}`;
-  const migas = [
+  const migas = soloLectura ? [{ label: nombreTienda || "Mi tienda" }] : [
     { label: "Tiendas", onClick: locationId ? () => irATienda(null) : undefined },
     ...(locationId ? [{ label: nombreTienda || "Detalle de tienda" }] : []),
   ];
@@ -581,8 +592,8 @@ export default function AsignacionTiendaPage() {
           <header className="flex items-center gap-3 border-b border-border p-4 sm:px-6">
             <SidebarTrigger />
             <div>
-              <h1 className="text-lg font-semibold">Asignación por Tienda</h1>
-              <p className="text-xs text-muted-foreground">Qué proporción del surtido de la colección recibió cada tienda y qué hizo con eso.</p>
+              <h1 className="text-lg font-semibold">{soloLectura ? "Inventario asignado" : "Asignación por Tienda"}</h1>
+              <p className="text-xs text-muted-foreground">{soloLectura ? "Qué surtido de la colección recibió tu tienda y qué hizo con él." : "Qué proporción del surtido de la colección recibió cada tienda y qué hizo con eso."}</p>
             </div>
           </header>
 
@@ -600,6 +611,7 @@ export default function AsignacionTiendaPage() {
                   </SelectContent>
                 </Select>
               </div>
+              {!soloLectura && (
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground" htmlFor="filtro-tienda">Tienda</label>
                 <Select value={locationId || "all"} onValueChange={(v) => irATienda(v === "all" ? null : v)}>
@@ -610,10 +622,13 @@ export default function AsignacionTiendaPage() {
                   </SelectContent>
                 </Select>
               </div>
+              )}
             </div>
             {coleccionesQ.error && <ErrorBox error={coleccionesQ.error} />}
 
-            {!locationId ? (
+            {bloqueada ? (
+              <AvisoTiendaFija mensaje={tiendaFija.bloqueo ?? "Solo puedes consultar la asignación de tu tienda."} />
+            ) : !locationId ? (
               resumenQ.isLoading ? (
                 <LoadingState />
               ) : resumenQ.error ? (
@@ -624,7 +639,7 @@ export default function AsignacionTiendaPage() {
                 <section className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-base font-semibold">Tiendas · {coleccion || "Todas las colecciones"}</h2>
-                    <Exportaciones title="Resumen tiendas" columns={resumenColumns} rows={resumenQ.data} subtitle={subtitle} />
+                    {!soloLectura && <Exportaciones title="Resumen tiendas" columns={resumenColumns} rows={resumenQ.data} subtitle={subtitle} />}
                   </div>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {resumenQ.data.map((r) => (
@@ -651,7 +666,7 @@ export default function AsignacionTiendaPage() {
                         {entero(detalle.drops)} drops · {fecha(detalle.primer_drop)} – {fecha(detalle.ultimo_drop)}
                       </p>
                     </div>
-                    <Exportaciones title="Líneas" columns={lineaColumns} rows={lineasQ.data ?? []} subtitle={subtitle} />
+                    {!soloLectura && <Exportaciones title="Líneas" columns={lineaColumns} rows={lineasQ.data ?? []} subtitle={subtitle} />}
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
                     <Cubrimiento titulo="Referencias asignadas" parte={detalle.refs_asignadas} total={detalle.refs_coleccion} />
@@ -720,7 +735,7 @@ export default function AsignacionTiendaPage() {
               <EmptyState message="Esta tienda no tiene asignación en la colección seleccionada" />
             )}
 
-            <BloqueBrecha coleccion={coleccion} locationId={locationId || null} subtitle={subtitle} />
+            {!bloqueada && <BloqueBrecha coleccion={coleccion} locationId={locationId || null} subtitle={subtitle} soloLectura={soloLectura} activo={puedeConsultar} />}
           </div>
         </main>
       </div>

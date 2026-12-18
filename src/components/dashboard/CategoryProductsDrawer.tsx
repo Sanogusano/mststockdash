@@ -20,6 +20,8 @@ interface Props {
   locationId?: string | null;
   canal?: string | null;
   storeName?: string;
+  /** Solo lectura: oculta las descargas (rol tienda). */
+  soloLectura?: boolean;
   onClose: () => void;
 }
 
@@ -36,7 +38,7 @@ const getWosColor = (wos: number) => {
   return "text-success";
 };
 
-export function CategoryProductsDrawer({ categoria, days, locationId, canal, storeName, onClose }: Props) {
+export function CategoryProductsDrawer({ categoria, days, locationId, canal, storeName, soloLectura = false, onClose }: Props) {
   const [selectedProduct, setSelectedProduct] = useState<{ product_id: string; producto: string; foto?: string } | null>(null);
   const effectiveDays = resolveDays(days);
 
@@ -115,12 +117,14 @@ export function CategoryProductsDrawer({ categoria, days, locationId, canal, sto
               </SheetHeader>
 
               <div className="px-6 py-3 flex items-center gap-2">
+                {!soloLectura && (<>
                 <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!rows.length}>
                   <Download className="h-4 w-4 mr-1" /> CSV
                 </Button>
                 <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!rows.length}>
                   <FileText className="h-4 w-4 mr-1" /> PDF
                 </Button>
+                </>)}
                 <span className="text-xs text-muted-foreground ml-auto">{rows.length} productos</span>
               </div>
 

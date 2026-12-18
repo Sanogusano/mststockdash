@@ -53,14 +53,19 @@ function Kpi({ title, value, sub, danger }: { title: string; value: string; sub?
   );
 }
 
-export function DescuentosTiendasReport() {
+/**
+ * `tiendaFija` (rol tienda): el reporte queda filtrado a esa tienda, sin selector ni pestaña "Por tienda".
+ * `soloLectura`: oculta la exportación.
+ */
+export function DescuentosTiendasReport({ tiendaFija, soloLectura = false }: { tiendaFija?: string; soloLectura?: boolean } = {}) {
   const [days, setDays] = useState<number>(THIS_MONTH_SENTINEL);
   const [customFrom, setCustomFrom] = useState<Date | undefined>();
   const [customTo, setCustomTo] = useState<Date | undefined>();
-  const [tienda, setTienda] = useState<string>("");
+  const [tiendaElegida, setTienda] = useState<string>("");
+  const tienda = tiendaFija ?? tiendaElegida;
   const [vendedor, setVendedor] = useState<string>("");
   const [origen, setOrigen] = useState<string>("");
-  const [tab, setTab] = useState("tienda");
+  const [tab, setTab] = useState(tiendaFija ? "vendedor" : "tienda");
   const [notaQ, setNotaQ] = useState("");
   const [page, setPage] = useState(0);
 
@@ -105,6 +110,13 @@ export function DescuentosTiendasReport() {
   const k = d?.kpis ?? {};
   const porTienda = useMemo(() => [...(d?.por_tienda ?? [])].sort((a, b) => n(b.und_sin_nota) - n(a.und_sin_nota)), [d]);
   const porVendedor = useMemo(() => [...(d?.por_vendedor ?? [])].sort((a, b) => n(b.und_sin_nota) - n(a.und_sin_nota)), [d]);
+  // Con tienda fija, el filtro de vendedor solo ofrece los vendedores de esa tienda.
+  const [vendedoresTienda, setVendedoresTienda] = useState<string[]>([]);
+  useEffect(() => {
+    if (!tiendaFija || !d || vendedor) return;
+    setVendedoresTienda([...new Set(d.por_vendedor.map((r) => String(r.vendedor ?? "")).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")));
+  }, [d, tiendaFija, vendedor]);
+  const opcionesVendedor = tiendaFija ? vendedoresTienda : (d?.vendedores ?? []);
   const porMotivo = useMemo(() => [...(d?.por_motivo ?? [])].sort((a, b) => n(b.unidades) - n(a.unidades)), [d]);
   const porRango = useMemo(() => (d?.por_rango ?? []).map((r) => ({ ...r, und_promo: n(r.und_promo), und_con_nota: n(r.und_con_nota), und_sin_nota: n(r.und_sin_nota) })), [d]);
   const porDia = useMemo(() => (d?.por_dia ?? []).map((r) => ({ ...r, unidades: n(r.unidades), und_sin_nota: n(r.und_sin_nota) })), [d]);
@@ -159,6 +171,7 @@ export function DescuentosTiendasReport() {
           customTo={customTo}
           onCustomRangeChange={(f, t) => { setCustomFrom(f); setCustomTo(t); }}
         />
+        {!tiendaFija && (
         <Select value={tienda || "all"} onValueChange={(v) => pickTienda(v === "all" ? "" : v)}>
           <SelectTrigger className="w-[200px] h-8 text-xs bg-card"><SelectValue placeholder="Tienda" /></SelectTrigger>
           <SelectContent>
@@ -167,12 +180,13 @@ export function DescuentosTiendasReport() {
             {tienda && !(d?.tiendas ?? []).includes(tienda) && <SelectItem value={tienda}>{tienda}</SelectItem>}
           </SelectContent>
         </Select>
+        )}
         <Select value={vendedor || "all"} onValueChange={(v) => setVendedor(v === "all" ? "" : v)}>
           <SelectTrigger className="w-[220px] h-8 text-xs bg-card"><SelectValue placeholder="Vendedor" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los vendedores</SelectItem>
-            {(d?.vendedores ?? []).map((v) => <SelectItem key={v} value={v}>{v}</SelectItem>)}
-            {vendedor && !(d?.vendedores ?? []).includes(vendedor) && <SelectItem value={vendedor}>{vendedor}</SelectItem>}
+            {opcionesVendedor.map((v) => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+            {vendedor && !opcionesVendedor.includes(vendedor) && <SelectItem value={vendedor}>{vendedor}</SelectItem>}
           </SelectContent>
         </Select>
         <Select value={origen || "all"} onValueChange={(v) => setOrigen(v === "all" ? "" : v)}>
@@ -184,9 +198,11 @@ export function DescuentosTiendasReport() {
         </Select>
         <div className="ml-auto flex items-center gap-3">
           {actualizado && <span className="text-[11px] text-muted-foreground">Actualizado: {actualizado}</span>}
+          {!soloLectura && (
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={exportExcel} disabled={!d}>
             <Download className="h-3.5 w-3.5" /> Excel
           </Button>
+          )}
         </div>
       </div>
 
@@ -209,7 +225,7 @@ export function DescuentosTiendasReport() {
           <Tabs value={tab} onValueChange={setTab}>
             <div className="overflow-x-auto">
               <TabsList>
-                <TabsTrigger value="tienda">Por tienda</TabsTrigger>
+                {!tiendaFija && <TabsTrigger value="tienda">Por tienda</TabsTrigger>}
                 <TabsTrigger value="vendedor">Por vendedor</TabsTrigger>
                 <TabsTrigger value="motivo">Por motivo</TabsTrigger>
                 <TabsTrigger value="rangos">Rangos</TabsTrigger>
@@ -219,6 +235,7 @@ export function DescuentosTiendasReport() {
               </TabsList>
             </div>
 
+            {!tiendaFija && (
             <TabsContent value="tienda">
               {porTienda.length === 0 ? <EmptyState message="Sin datos para los filtros seleccionados" /> : (
                 <Card><div className="overflow-x-auto"><table className="w-full text-xs">
@@ -241,6 +258,7 @@ export function DescuentosTiendasReport() {
                 </table></div></Card>
               )}
             </TabsContent>
+            )}
 
             <TabsContent value="vendedor">
               {porVendedor.length === 0 ? <EmptyState message="Sin datos para los filtros seleccionados" /> : (

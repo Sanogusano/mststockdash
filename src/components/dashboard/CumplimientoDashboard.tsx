@@ -113,7 +113,10 @@ type SalesData = {
 
 type DailySales = Record<string, SalesData>; // "YYYY-MM-DD" -> data
 
-export function CumplimientoDashboard() {
+/** Tienda fija del rol tienda: con ella el panel solo consulta y muestra esa tienda, sin exportar. */
+export type TiendaPresupuesto = { id: string; nombre: string };
+
+export function CumplimientoDashboard({ tienda }: { tienda?: TiendaPresupuesto } = {}) {
   const now = new Date();
   const [anio, setAnio] = useState(now.getFullYear());
   const [mes, setMes] = useState(now.getMonth() + 1);
@@ -158,6 +161,42 @@ export function CumplimientoDashboard() {
       // End date for daily RPC: last day of the month (inclusive)
       const lastDay = daysInMonth(anio, mes);
       const dailyEndDate = `${anio}-${String(mes).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+      // Rol tienda: solo se piden su meta y su venta; nada de otras tiendas, canales ni total de la compañía.
+      if (tienda) {
+        const [cfgsTienda, kpisTienda, diasTienda] = await Promise.all([
+          supabase
+            .from("presupuestos_config")
+            .select("nombre_identificador, monto, tipo")
+            .eq("anio", anio)
+            .eq("mes", mes)
+            .eq("tipo", "tienda")
+            .eq("nombre_identificador", tienda.nombre)
+            .then(r => r.data || []),
+          supabase.rpc("reporte_kpis_por_rango" as any, { p_desde: startDate, p_hasta: dailyEndDate, p_location_id: tienda.id } as any)
+            .then(r => ((r.data as any[]) || [])),
+          supabase.rpc("reporte_ventas_diarias", { p_desde: startDate, p_hasta: dailyEndDate, p_canal: null, p_location_id: tienda.id, p_zona: null })
+            .then(r => ((r.data as any[]) || [])),
+        ]);
+        const diasPropios: DailySales = {};
+        diasTienda.forEach((r) => {
+          if (!r?.dia) return;
+          diasPropios[r.dia] = { ventaNeta: Number(r.ingresos_netos || 0), pedidos: Number(r.ordenes || 0), unidades: Number(r.unidades || 0) };
+        });
+        setConfigs(cfgsTienda as ConfigRow[]);
+        setLocations([]);
+        setSalesByStore({
+          [tienda.nombre]: {
+            ventaNeta: Number(kpisTienda[0]?.ingresos_netos || 0),
+            pedidos: Number(kpisTienda[0]?.total_pedidos || 0),
+            unidades: Number(kpisTienda[0]?.unidades_vendidas || 0),
+          },
+        });
+        setSalesByChannel({});
+        setDailySales(diasPropios);
+        setLoading(false);
+        return;
+      }
 
       // Parallel fetches
       const [cfgs, orders, locs, globalKpis, dailyRpc, channelRpc] = await Promise.all([
@@ -292,7 +331,7 @@ export function CumplimientoDashboard() {
       setLoading(false);
     };
     load();
-  }, [anio, mes]);
+  }, [anio, mes, tienda?.id, tienda?.nombre]);
 
   // ── Computed ──
   const storeConfigs = configs.filter(c => c.tipo === "tienda");
@@ -523,6 +562,7 @@ export function CumplimientoDashboard() {
               </SelectContent>
             </Select>
           </div>
+          {!tienda && (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -561,7 +601,9 @@ export function CumplimientoDashboard() {
               Generar PDF
             </Button>
           </div>
+          )}
         </div>
+        {!tienda && (
         <div className="flex items-center gap-3">
           <MultiSelectFilter
             label="Estado cumplimiento"
@@ -570,6 +612,7 @@ export function CumplimientoDashboard() {
             onChange={setFiltroCumplimiento}
           />
         </div>
+        )}
       </div>
 
       <div id="cumplimiento-dashboard-content" className="space-y-6 bg-background">
@@ -750,6 +793,7 @@ export function CumplimientoDashboard() {
             </TableHeader>
             <TableBody>
               {/* Grand total row */}
+              {!tienda && (
               <TableRow className="bg-primary/5 font-bold border-b-2 border-primary/20">
                 <TableCell className="font-bold text-foreground sticky left-0 z-10 bg-primary/10 min-w-[140px] max-w-[200px] whitespace-normal break-words">🏆 VENTA DIRECTA</TableCell>
                 <TableCell className="text-right font-bold">{fmtCOP(totalBudget)}</TableCell>
@@ -767,8 +811,9 @@ export function CumplimientoDashboard() {
                 <TableCell className="text-right font-bold">{totalUnidades.toLocaleString("es-CO")}</TableCell>
                 <TableCell className="text-right font-bold">{fmtCOP(ticketPromedio)}</TableCell>
               </TableRow>
+              )}
 
-              {filteredRows.map((row, idx) => {
+              {(tienda ? filteredRows.filter((row) => row.level === "item") : filteredRows).map((row, idx) => {
                 const isGroup = row.level === "group";
                 const isSubgroup = row.level === "subgroup";
                 const isItem = row.level === "item";

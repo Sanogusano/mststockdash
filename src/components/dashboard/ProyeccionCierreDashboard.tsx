@@ -11,6 +11,7 @@ import { Calendar, TrendingDown, TrendingUp, Target, Minus, Info, Skull, FileDow
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import { exportProyeccionPDF } from "@/lib/proyeccion-pdf-export";
+import type { TiendaPresupuesto } from "./CumplimientoDashboard";
 
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -112,7 +113,7 @@ interface ProyeccionRow {
 
 // Multi-select de estados de cumplimiento (vacío = todos)
 
-export function ProyeccionCierreDashboard() {
+export function ProyeccionCierreDashboard({ tienda }: { tienda?: TiendaPresupuesto } = {}) {
   const now = new Date();
   const [anio, setAnio] = useState(now.getFullYear());
   const [mes, setMes] = useState(now.getMonth() + 1);
@@ -127,12 +128,13 @@ export function ProyeccionCierreDashboard() {
         "calcular_proyecciones_y_cumplimiento" as any,
         { p_anio: anio, p_mes: mes }
       );
-      if (!error && rows) setData(rows as ProyeccionRow[]);
+      // Rol tienda: de la respuesta solo se conserva su fila; no quedan otras tiendas ni canales en pantalla.
+      if (!error && rows) setData((rows as ProyeccionRow[]).filter((r) => !tienda || (r.tipo === "tienda" && r.nombre === tienda.nombre)));
       else setData([]);
       setLoading(false);
     };
     load();
-  }, [anio, mes]);
+  }, [anio, mes, tienda?.nombre]);
 
   // Global totals — tiendas + canales (Personal Shopper, Tienda Online, etc.).
   // Se excluyen presupuestos de tipo "vendedor" (metas individuales).
@@ -312,6 +314,7 @@ export function ProyeccionCierreDashboard() {
   const renderTableRows = (rows: Row[], applyFilter: boolean) =>
     rows
       .filter(row => {
+        if (tienda && row.level !== "item") return false;
         if (!applyFilter || filtroEstados.length === 0) return true;
         if (row.level !== "item") return true;
         if (row.presupuesto <= 0) return true;
@@ -521,6 +524,7 @@ export function ProyeccionCierreDashboard() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <CardTitle className="text-sm font-semibold">Detalle de Cumplimiento y Proyección</CardTitle>
+            {!tienda && (
             <div className="flex items-center gap-2 flex-wrap">
               <MultiSelectFilter
                 label="Estado cumplimiento"
@@ -539,6 +543,7 @@ export function ProyeccionCierreDashboard() {
                 {exportingPDF ? "Generando..." : "Descargar PDF"}
               </Button>
             </div>
+            )}
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -565,6 +570,7 @@ export function ProyeccionCierreDashboard() {
       </Card>
 
       {/* Offscreen PDF-only content: sorted by Zona and % cumplimiento ascending */}
+      {!tienda && (
       <div
         id="proyeccion-pdf-content"
         aria-hidden="true"
@@ -642,6 +648,7 @@ export function ProyeccionCierreDashboard() {
           </CardContent>
         </Card>
       </div>
+      )}
     </div>
   );
 }

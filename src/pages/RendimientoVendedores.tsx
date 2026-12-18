@@ -18,6 +18,8 @@ import {
 import { LoadingState, EmptyState } from "@/components/dashboard/LoadingState";
 import { exportToCSV } from "@/lib/csv-export";
 import { exportToPDF } from "@/lib/pdf-export";
+import { useTiendaFija } from "@/hooks/useTiendaFija";
+import { AvisoTiendaFija } from "@/components/dashboard/AvisoTiendaFija";
 import {
   Download,
   FileText,
@@ -152,6 +154,7 @@ function KpiCard({
 }
 
 export default function RendimientoVendedoresPage() {
+  const tiendaFija = useTiendaFija();
   const today = new Date();
   const [anio, setAnio] = useState<number>(today.getFullYear());
   const [mes, setMes] = useState<number>(today.getMonth() + 1);
@@ -186,6 +189,9 @@ export default function RendimientoVendedoresPage() {
 
   // Cargar reporte
   useEffect(() => {
+    // Hasta saber el rol no se consulta: la tienda nunca pide el reporte sin su filtro.
+    if (!tiendaFija.listo) return;
+    if (tiendaFija.fija && !tiendaFija.locationId) { setRows([]); setLoading(false); return; }
     let alive = true;
     setLoading(true);
     setError(null);
@@ -193,8 +199,11 @@ export default function RendimientoVendedoresPage() {
     (async () => {
       try {
         const params: Record<string, unknown> = { p_anio: anio, p_mes: mes };
-        if (locationId !== "all") params.p_location_id = locationId;
-        if (zona !== "all") params.p_zona = zona;
+        if (tiendaFija.fija) params.p_location_id = tiendaFija.locationId;
+        else {
+          if (locationId !== "all") params.p_location_id = locationId;
+          if (zona !== "all") params.p_zona = zona;
+        }
 
         // RPC aún no presente en types.ts
         const { data, error: rpcErr } = await (supabase as any).rpc(
@@ -229,7 +238,7 @@ export default function RendimientoVendedoresPage() {
     return () => {
       alive = false;
     };
-  }, [anio, mes, locationId, zona, rol]);
+  }, [anio, mes, locationId, zona, rol, tiendaFija.listo, tiendaFija.fija, tiendaFija.locationId]);
 
   // Zonas únicas
   const zonas = useMemo(() => {
@@ -423,6 +432,7 @@ export default function RendimientoVendedoresPage() {
                 <p className="text-[10px] sm:text-xs text-muted-foreground">Desempeño comercial individual</p>
               </div>
             </div>
+            {!tiendaFija.fija && (
             <div className="flex items-center gap-2 flex-wrap">
               <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!sorted.length}>
                 <Download className="h-3.5 w-3.5 mr-1.5" /> CSV
@@ -431,13 +441,15 @@ export default function RendimientoVendedoresPage() {
                 <FileText className="h-3.5 w-3.5 mr-1.5" /> PDF
               </Button>
             </div>
+            )}
           </header>
 
           <div className="flex-1 px-4 sm:px-6 py-4 sm:py-6 space-y-6">
+            {tiendaFija.bloqueo && <AvisoTiendaFija mensaje={tiendaFija.bloqueo} />}
             {/* Filtros */}
             <Card>
               <CardContent className="pt-6">
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div className={`grid grid-cols-2 gap-3 ${tiendaFija.fija ? "md:grid-cols-3" : "md:grid-cols-5"}`}>
                   <div>
                     <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Mes</label>
                     <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
@@ -460,6 +472,7 @@ export default function RendimientoVendedoresPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  {!tiendaFija.fija && (<>
                   <div>
                     <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tienda</label>
                     <Select value={locationId} onValueChange={setLocationId}>
@@ -484,6 +497,7 @@ export default function RendimientoVendedoresPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  </>)}
                   <div>
                     <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Rol</label>
                     <Select value={rol} onValueChange={setRol}>
@@ -513,7 +527,7 @@ export default function RendimientoVendedoresPage() {
             {/* Tabla */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Ranking de vendedores</CardTitle>
+                <CardTitle className="text-base">{tiendaFija.fija ? "Vendedores de mi tienda" : "Ranking de vendedores"}</CardTitle>
               </CardHeader>
               <CardContent>
                 {loading ? (
@@ -527,7 +541,7 @@ export default function RendimientoVendedoresPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
-                          <th className="px-2 py-2 text-center w-10">#</th>
+                          {!tiendaFija.fija && <th className="px-2 py-2 text-center w-10">#</th>}
                           <th className="px-2 py-2 text-left">
                             <button onClick={() => toggleSort("nombre_vendedor")} className="inline-flex items-center gap-1 hover:text-foreground">
                               Vendedor <ArrowUpDown className="h-3 w-3" />
@@ -579,7 +593,7 @@ export default function RendimientoVendedoresPage() {
                             className="border-b border-border/50 hover:bg-muted/40 cursor-pointer"
                             onClick={() => openDrawer(r)}
                           >
-                            <td className="px-2 py-2.5 text-center text-xs text-muted-foreground font-mono">{i + 1}</td>
+                            {!tiendaFija.fija && <td className="px-2 py-2.5 text-center text-xs text-muted-foreground font-mono">{i + 1}</td>}
                             <td className="px-2 py-2.5 font-medium text-foreground">{r.nombre_vendedor}</td>
                             <td className="px-2 py-2.5"><RoleBadge rol={r.rol} /></td>
                             <td className="px-2 py-2.5"><ContratoBadge tipo={r.tipo_contrato} /></td>

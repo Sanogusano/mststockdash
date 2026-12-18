@@ -32,9 +32,43 @@ export const numeroPruebaValido = (v: string) => /^3\d{9}$/.test(v);
 export const TEXTO_ANULAR = "¿El mensaje no se envió? El cliente volverá a la lista y no contará en el límite del día.";
 
 export const esRutaCrm = (pathname: string) => pathname === RUTA_CRM || pathname.startsWith(`${RUTA_CRM}/`);
-/** Ruta a la que se debe llevar al usuario, o null si puede quedarse donde está. */
-export const rutaForzada = (role: string | undefined, pathname: string) =>
-  role === ROL_CRM_TIENDA && !esRutaCrm(pathname) ? RUTA_CRM : null;
+/** La tienda consulta solo lo suyo: filtro fijo a su location_id y pantallas sin acciones. */
+export const esSoloTienda = (role: string | undefined) => role === ROL_CRM_TIENDA;
+/** Pantallas de consulta que la tienda abre tal cual; las que llevan tienda en la ruta se validan aparte. */
+export const RUTAS_TIENDA = ["/ventas-vivo", "/rendimiento-vendedores", "/presupuestos", "/descuentos-tiendas", "/cambiar-clave"];
+export const rutaMiTienda = (locationId: string) => `/tienda/${locationId}`;
+export const rutaAsignacionTienda = (locationId: string) => `/asignacion/${locationId}`;
+/**
+ * Ruta a la que se debe llevar al usuario, o null si puede quedarse donde está.
+ * La tienda solo entra a su CRM, a sus pantallas de consulta y a las rutas que llevan su propio location_id.
+ */
+export function rutaForzada(role: string | undefined, pathname: string, locationId?: string | number | null): string | null {
+  if (!esSoloTienda(role)) return null;
+  const ruta = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (esRutaCrm(ruta) || RUTAS_TIENDA.includes(ruta)) return null;
+  const tienda = locationId == null ? "" : String(locationId);
+  if (tienda) {
+    if (ruta === rutaMiTienda(tienda) || ruta === rutaAsignacionTienda(tienda)) return null;
+    if (ruta === "/asignacion") return rutaAsignacionTienda(tienda);
+  }
+  return RUTA_CRM;
+}
+/** Menú del rol tienda, en orden; las entradas con tienda en la ruta solo salen si el usuario tiene location_id. */
+export function menuTienda(locationId?: string | number | null): { id: string; title: string; url: string }[] {
+  const tienda = locationId == null ? "" : String(locationId);
+  return [
+    { id: "crm", title: "CRM Tiendas", url: RUTA_CRM },
+    ...(tienda ? [{ id: "tienda", title: "Mi tienda", url: rutaMiTienda(tienda) }] : []),
+    { id: "vivo", title: "Ventas en Vivo", url: "/ventas-vivo" },
+    { id: "vendedores", title: "Vendedores", url: "/rendimiento-vendedores" },
+    { id: "presupuesto", title: "Presupuesto", url: "/presupuestos" },
+    ...(tienda ? [{ id: "asignacion", title: "Inventario asignado", url: rutaAsignacionTienda(tienda) }] : []),
+    { id: "descuentos", title: "Descuentos", url: "/descuentos-tiendas" },
+  ];
+}
+/** Nombre de la tienda en el reporte de descuentos: NetSuite la llama "TIENDAS FISICAS : MST X" y el reporte "MST X". */
+export const tiendaEnDescuentos = (nombreNetsuite: string | null | undefined) =>
+  (nombreNetsuite ?? "").split(" : ").pop()!.trim();
 export const rutaInicial = (role: string | undefined) => (role === ROL_CRM_TIENDA ? RUTA_CRM : "/");
 
 export type Nivel = "bajo" | "medio" | "alto";

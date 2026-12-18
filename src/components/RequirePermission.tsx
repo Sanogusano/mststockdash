@@ -24,7 +24,9 @@ interface Props {
  */
 export function RequirePermission({ module, action, requireScope, children }: Props) {
   const { isAdmin, role, loading: roleLoading } = useUserRole();
-  const { data: permissions, isLoading: permsLoading } = useUserPermissions();
+  // isPending (no isLoading): mientras la sesión aún no llega a esta consulta no hay permisos que evaluar,
+  // y negar el acceso en ese instante devolvía al usuario al inicio aunque sí tuviera permiso.
+  const { data: permissions, isPending: permsLoading } = useUserPermissions();
   const { scope, loading: scopeLoading } = useUserScope();
 
   // Loading global — evitamos flashes

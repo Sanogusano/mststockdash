@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { MessagesSquare, Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
-import { ROL_CRM_TIENDA, RUTA_CRM } from "@/lib/crm-tiendas";
+import { ROL_CRM_TIENDA, RUTA_CRM, menuTienda } from "@/lib/crm-tiendas";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -165,6 +165,9 @@ const configuracionItems: NavItem[] = [
   { title: "Estado del Sistema", url: "/configuracion/estado-sistema", icon: HeartPulse, description: "Chequeos de integridad y ejecuciones", module: "config.ubicaciones", action: "view" },
 ];
 
+/** Íconos del menú del rol tienda, por id de menuTienda. */
+const ICONOS_TIENDA: Record<string, any> = { crm: MessagesSquare, tienda: Store, vivo: Radio, vendedores: Users, presupuesto: Target, asignacion: Scale, descuentos: Percent };
+
 export function AppSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -196,8 +199,11 @@ export function AppSidebar() {
     return base;
   }, [permissions, isAdmin, canDesempenoCategoria]);
 
-  // El rol crm_tienda solo ve CRM Tiendas y Cerrar sesión.
+  // El rol crm_tienda solo ve su CRM y las pantallas de consulta de su tienda.
   const soloCrm = role === ROL_CRM_TIENDA;
+  const itemsTienda: NavItem[] = soloCrm
+    ? menuTienda(session?.user?.app_metadata?.location_id).map((i) => ({ title: i.title, url: i.url, icon: ICONOS_TIENDA[i.id], description: "", module: "", action: "view" }))
+    : [];
   const canPresupuesto = can(presupuestoItem.module, presupuestoItem.action);
 
   const isGestionActive = visibleGestion.some((i) => location.pathname === i.url);
@@ -304,7 +310,7 @@ export function AppSidebar() {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {soloCrm ? renderItem(crmTiendasItem) : (<>
+              {soloCrm ? itemsTienda.map((item) => renderItem(item)) : (<>
               {/* 1 - Resumen Ejecutivo */}
               {can(resumenItem.module, resumenItem.action) && renderItem(resumenItem)}
               {canViewVentasVivo(permissions, isAdmin) && renderItem(bfLiveItem)}

@@ -29,7 +29,7 @@ import { CompartirEnlaceDialog } from "@/components/catalogo/CompartirEnlaceDial
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
   aperturas7d, celularOculto, conteosRango, cuerpoMensaje, enlaceCatalogo, esDormido, esPiezaDelMes, fechaHoraEnvio, filtrarClientes, iniciales,
-  mensajeMotivo, mmss, ordenarClientes, puedeEnviar, rutaForzada, rutaInicial, rutaPieza, segundosRestantes, totalesEnviados, urlWhatsapp, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
+  mensajeMotivo, menuTienda, mmss, ordenarClientes, puedeEnviar, rutaForzada, tiendaEnDescuentos, rutaInicial, rutaPieza, segundosRestantes, totalesEnviados, urlWhatsapp, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
 } from "@/lib/crm-tiendas";
 
 const freno: Freno = { puede: true, espera_seg: 0, enviados_hora: 3, max_hora: 20, enviados_dia: 12, max_dia: 60, tope_dia: false };
@@ -37,11 +37,35 @@ const ana: ClienteCrm = { celular: "573001234567", nombre: "Ana Pérez", compras
 const luz: ClienteCrm = { ...ana, celular: "573119876543", nombre: "Luz Gómez", dias_sin_compra: 70, nivel_bono: "bajo" };
 
 describe("reglas de CRM Tiendas", () => {
-  it("el rol crm_tienda solo puede estar en /crm-tiendas", () => {
-    expect(rutaForzada("crm_tienda", "/")).toBe("/crm-tiendas");
-    expect(rutaForzada("crm_tienda", "/inventarios")).toBe("/crm-tiendas");
-    expect(rutaForzada("crm_tienda", "/crm-tiendas")).toBeNull();
+  it("el rol crm_tienda solo entra a su CRM y a las pantallas de consulta de su tienda", () => {
+    expect(rutaForzada("crm_tienda", "/", "111")).toBe("/crm-tiendas");
+    expect(rutaForzada("crm_tienda", "/inventarios", "111")).toBe("/crm-tiendas");
+    for (const ruta of ["/crm-tiendas", "/tienda/111", "/ventas-vivo", "/rendimiento-vendedores", "/presupuestos", "/asignacion/111", "/descuentos-tiendas", "/cambiar-clave"]) {
+      expect(rutaForzada("crm_tienda", ruta, "111")).toBeNull();
+    }
     expect(rutaForzada("admin", "/inventarios")).toBeNull();
+  });
+  it("la tienda solo abre el detalle y la asignación de su propia tienda", () => {
+    expect(rutaForzada("crm_tienda", "/tienda/222", "111")).toBe("/crm-tiendas");
+    expect(rutaForzada("crm_tienda", "/asignacion/222", "111")).toBe("/crm-tiendas");
+    expect(rutaForzada("crm_tienda", "/asignacion", "111")).toBe("/asignacion/111");
+    expect(rutaForzada("crm_tienda", "/tienda/111")).toBe("/crm-tiendas");
+    expect(rutaForzada("crm_tienda", "/asignacion")).toBe("/crm-tiendas");
+    expect(rutaForzada("crm_tienda", "/tienda/1110", "111")).toBe("/crm-tiendas");
+  });
+  it("el menú de la tienda trae solo sus siete entradas, con su tienda en las rutas", () => {
+    expect(menuTienda("111").map((i) => [i.title, i.url])).toEqual([
+      ["CRM Tiendas", "/crm-tiendas"], ["Mi tienda", "/tienda/111"], ["Ventas en Vivo", "/ventas-vivo"],
+      ["Vendedores", "/rendimiento-vendedores"], ["Presupuesto", "/presupuestos"],
+      ["Inventario asignado", "/asignacion/111"], ["Descuentos", "/descuentos-tiendas"],
+    ]);
+    expect(menuTienda(null).map((i) => i.title)).not.toContain("Mi tienda");
+  });
+  it("el nombre de la tienda en descuentos es la parte final del nombre de NetSuite", () => {
+    expect(tiendaEnDescuentos("TIENDAS FISICAS : MST OVIEDO MEDELLIN")).toBe("MST OVIEDO MEDELLIN");
+    expect(tiendaEnDescuentos(null)).toBe("");
+  });
+  it("la tienda aterriza en CRM Tiendas al entrar", () => {
     expect(rutaInicial("crm_tienda")).toBe("/crm-tiendas");
     expect(rutaInicial("personal_shopper")).toBe("/");
   });

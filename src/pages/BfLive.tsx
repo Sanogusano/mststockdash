@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EventosDialog } from "@/components/ventas-vivo/EventosDialog";
 import { vvRefreshInterval, vvMilestoneKey, vvSoundEnabled, vvEventGoalPct, canConfigureVentasVivo, bogotaDayLabel, bogotaMonthLabel, bogotaTime, bfDeltaLabel, bfRankingDeltaChip, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, risenStores, productThumbnail, storeVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfLiveData, type BfBudgetAmount, type BfBudgetGroup, type BfToday, type LiveOrder, milestoneStep, milestoneLabel, salesMilestone } from "@/lib/bf-live";
+import { esSoloTienda } from "@/lib/crm-tiendas";
 
 /** Plays the cash-register mp3; falls back to the synthesized sound when the file cannot play. */
 export function playOrderSound(el: HTMLAudioElement | null, ctx: AudioContext | null) {
@@ -456,10 +457,11 @@ export function BfLiveBroadcast({ canConfigure = false }: { canConfigure?: boole
 }
 
 export default function BfLivePage() {
-  const { data: permissions, isLoading, error } = useUserPermissions();
-  const { isAdmin, loading } = useUserRole();
+  // isPending: sin permisos cargados todavía no se decide el acceso (evita devolver al inicio por error).
+  const { data: permissions, isPending: isLoading, error } = useUserPermissions();
+  const { isAdmin, role, loading } = useUserRole();
   if (isLoading || loading) return <div className="p-8" role="status">Verificando permisos…</div>;
   if (error) return <div className="p-8 text-destructive" role="alert">{error.message}</div>;
   if (!canViewVentasVivo(permissions, isAdmin)) return <Navigate to="/" replace />;
-  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast canConfigure={canConfigureVentasVivo(permissions, isAdmin)} /></main></div></SidebarProvider>;
+  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast canConfigure={!esSoloTienda(role) && canConfigureVentasVivo(permissions, isAdmin)} /></main></div></SidebarProvider>;
 }

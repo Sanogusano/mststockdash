@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { useUserScope } from "@/hooks/useUserScope";
+import { useTiendaFija } from "@/hooks/useTiendaFija";
 import { differenceInCalendarDays } from "date-fns";
 import { TimeFilter } from "@/components/dashboard/TimeFilter";
 import { LoadingState, EmptyState } from "@/components/dashboard/LoadingState";
@@ -85,6 +86,8 @@ function KpiCard({ label, value, mobileValue, prefix = "", icon: Icon, className
 export default function TiendaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { scope, loading: scopeLoading } = useUserScope();
+  // Rol tienda: es "Mi tienda"; sin volver al listado de inventarios ni descargas.
+  const soloLectura = useTiendaFija().fija;
   const [days, setDays] = useState<number>(30);
   const [customFrom, setCustomFrom] = useState<Date | undefined>();
   const [customTo, setCustomTo] = useState<Date | undefined>();
@@ -226,9 +229,11 @@ export default function TiendaDetailPage() {
           <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-border sticky top-0 bg-background/95 backdrop-blur-sm z-10">
             <div className="flex items-center gap-3">
               <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
+              {!soloLectura && (
               <Link to="/inventarios" className="text-muted-foreground hover:text-foreground transition-colors">
                 <ArrowLeft className="h-5 w-5" />
               </Link>
+              )}
               <div>
                 <h2 className="text-base sm:text-lg font-semibold text-foreground">{storeName || "Tienda"}</h2>
                 <p className="text-[10px] sm:text-xs text-muted-foreground">Salud de inventario por categoría</p>
@@ -399,6 +404,7 @@ export default function TiendaDetailPage() {
         days={days}
         locationId={id}
         storeName={storeName}
+        soloLectura={soloLectura}
         onClose={() => setSelectedCategoria(null)}
       />
     </SidebarProvider>
