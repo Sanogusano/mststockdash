@@ -7,8 +7,9 @@ import { CumplimientoDashboard } from "@/components/dashboard/CumplimientoDashbo
 import { PresupuestosGuardados } from "@/components/dashboard/PresupuestosGuardados";
 import { ProyeccionCierreDashboard } from "@/components/dashboard/ProyeccionCierreDashboard";
 import { CumplimientoAnual } from "@/components/dashboard/CumplimientoAnual";
+import { PresupuestosHistorial } from "@/components/dashboard/PresupuestosHistorial";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BarChart3, CalendarRange, Eye, PlusCircle, TrendingUp } from "lucide-react";
+import { BarChart3, CalendarRange, Eye, History, PlusCircle, TrendingUp } from "lucide-react";
 
 export default function PresupuestosPage() {
   const { isAdmin, loading } = useUserRole();
@@ -50,6 +51,9 @@ export default function PresupuestosPage() {
               <TabsTrigger value="ver" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
                 <Eye className="h-4 w-4" /> Visualización
               </TabsTrigger>
+              <TabsTrigger value="historial" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
+                <History className="h-4 w-4" /> Historial de cambios
+              </TabsTrigger>
               <TabsTrigger value="proyeccion" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
                 <TrendingUp className="h-4 w-4" /> Proyección Cierre
               </TabsTrigger>
@@ -77,6 +81,9 @@ export default function PresupuestosPage() {
                 onDeleted={() => setRefreshKey(k => k + 1)}
               />
             </TabsContent>
+            <TabsContent value="historial">
+              <PresupuestosHistorial />
+            </TabsContent>
             <TabsContent value="crear">
               <PresupuestosWizard
                 onSaved={handleSaved}
@@ -97,6 +104,9 @@ export default function PresupuestosPage() {
               <TabsTrigger value="anual" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
                 <CalendarRange className="h-4 w-4" /> Año Completo
               </TabsTrigger>
+              <TabsTrigger value="historial" className="gap-1.5 data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
+                <History className="h-4 w-4" /> Historial de cambios
+              </TabsTrigger>
             </TabsList>
             </div>
             <TabsContent value="cumplimiento">
@@ -107,6 +117,9 @@ export default function PresupuestosPage() {
             </TabsContent>
             <TabsContent value="anual">
               <CumplimientoAnual />
+            </TabsContent>
+            <TabsContent value="historial">
+              <PresupuestosHistorial />
             </TabsContent>
           </Tabs>
         )}
