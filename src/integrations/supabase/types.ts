@@ -1748,6 +1748,7 @@ export type Database = {
           enviado_en: string
           es_prueba: boolean
           id: number
+          instruccion_especial: string | null
           location_id: string
           mensaje: string | null
           pieza_id: string | null
@@ -1769,6 +1770,7 @@ export type Database = {
           enviado_en?: string
           es_prueba?: boolean
           id?: number
+          instruccion_especial?: string | null
           location_id: string
           mensaje?: string | null
           pieza_id?: string | null
@@ -1789,6 +1791,7 @@ export type Database = {
           enviado_en?: string
           es_prueba?: boolean
           id?: number
+          instruccion_especial?: string | null
           location_id?: string
           mensaje?: string | null
           pieza_id?: string | null
@@ -7787,7 +7790,12 @@ export type Database = {
         Returns: undefined
       }
       catalogo_compartir: {
-        Args: { p_product_ids: string[]; p_titulo: string }
+        Args: {
+          p_product_ids: string[]
+          p_stock_origen?: string
+          p_titulo: string
+          p_whatsapp?: string
+        }
         Returns: Json
       }
       catalogo_destinatario_abrir: {
@@ -8083,6 +8091,7 @@ export type Database = {
           p_celular_prueba?: string
           p_compra_minima: number
           p_enfoque: string
+          p_instruccion?: string
           p_location: string
           p_mensaje: string
           p_pieza_id?: string
