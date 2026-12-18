@@ -1735,6 +1735,7 @@ export type Database = {
         Row: {
           asesora: string | null
           asesora_email: string | null
+          asesora_nombre: string | null
           bono_valor: number | null
           catalogo_slug: string | null
           celular: string | null
@@ -1751,6 +1752,7 @@ export type Database = {
         Insert: {
           asesora?: string | null
           asesora_email?: string | null
+          asesora_nombre?: string | null
           bono_valor?: number | null
           catalogo_slug?: string | null
           celular?: string | null
@@ -1766,6 +1768,7 @@ export type Database = {
         Update: {
           asesora?: string | null
           asesora_email?: string | null
+          asesora_nombre?: string | null
           bono_valor?: number | null
           catalogo_slug?: string | null
           celular?: string | null
@@ -8043,6 +8046,10 @@ export type Database = {
         Returns: Json
       }
       crm_catalogo_tienda: { Args: { p_location: string }; Returns: Json }
+      crm_enviados: {
+        Args: { p_limite?: number; p_location: string }
+        Returns: Json
+      }
       crm_freno: { Args: { p_location: string }; Returns: Json }
       crm_pieza_registrar: {
         Args: {
@@ -8057,6 +8064,7 @@ export type Database = {
       crm_recalcular: { Args: Record<PropertyKey, never>; Returns: Json }
       crm_registrar_envio: {
         Args: {
+          p_asesora_nombre?: string
           p_bono: number
           p_celular: string
           p_compra_minima: number
