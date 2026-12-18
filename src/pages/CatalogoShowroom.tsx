@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Search, SlidersHorizontal, X, Download, CheckSquare, AlertTriangle, ImageOff, Check, FileDown, Copy } from "lucide-react";
+import { Search, SlidersHorizontal, X, Download, CheckSquare, AlertTriangle, ImageOff, Check, FileDown, Copy, Link2 } from "lucide-react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,6 +24,13 @@ import { descargarFichaShowroom, descargarFichasShowroom } from "@/lib/catalogo-
 import { FiltrosShowroom, type FiltrosShowroomData } from "@/components/catalogo-showroom/FiltrosShowroom";
 import { DescargarCatalogoShowroomDialog } from "@/components/catalogo-showroom/DescargarCatalogoShowroomDialog";
 import type { Opcion } from "@/components/catalogo/FiltrosDesplegables";
+import { CompartirEnlaceDialog } from "@/components/catalogo/CompartirEnlaceDialog";
+import { fetchCatalogoShowroomCompleto } from "@/lib/catalogo-showroom-export";
+
+/** Parámetros de la URL que pertenecen a los filtros; los demás (p. ej. la pestaña de CRM) se conservan. */
+const CLAVES_FILTRO = ["q", "cat", "col", "gen", "color", "talla", "pmin", "pmax", "rebajados", "ultimas"];
+/** Solo CRM Tiendas comparte enlaces desde este catálogo, con el WhatsApp de la tienda. */
+export type CompartirShowroom = { whatsapp: string | null; listo: boolean };
 
 const LIMITE = 48;
 const ORDENES = [
@@ -56,6 +63,13 @@ function useDebounced<T>(v: T, ms: number) {
 }
 
 export default function CatalogoShowroomPage() {
+  return <SidebarProvider><CatalogoShowroomContenido /></SidebarProvider>;
+}
+
+/** Catálogo Showroom completo. Con `compartir` se muestra dentro de CRM Tiendas, sin menú, y permite compartir enlace. */
+export function CatalogoShowroomContenido({ compartir }: { compartir?: CompartirShowroom }) {
+  const embebido = !!compartir;
+  const [shareOpen, setShareOpen] = useState(false);
   const [sp, setSp] = useSearchParams();
   const getList = (k: string) => (sp.get(k) ? sp.get(k)!.split(",").filter(Boolean) : []);
   const setParam = (k: string, v: string | null) => {
@@ -213,8 +227,8 @@ export default function CatalogoShowroomPage() {
     setParam(c.k, null);
   };
   const limpiarTodo = () => {
-    const n = new URLSearchParams();
-    if (sp.get("orden")) n.set("orden", orden);
+    const n = new URLSearchParams(sp);
+    CLAVES_FILTRO.forEach((k) => n.delete(k));
     setBusqueda(""); setSp(n, { replace: true });
   };
 
@@ -231,18 +245,24 @@ export default function CatalogoShowroomPage() {
   };
 
   return (
-    <SidebarProvider>
-      <div className="flex min-h-screen w-full bg-background">
-        <AppSidebar />
+    <>
+      <div className={embebido ? "min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-background" : "flex min-h-screen w-full bg-background"}>
+        {!embebido && <AppSidebar />}
         <main className="flex-1 min-w-0 flex flex-col">
-          <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-sm px-3 sm:px-6 py-2.5 space-y-2">
+          <header className={cn(!embebido && "sticky top-0 z-20", "border-b border-border bg-background/95 backdrop-blur-sm px-3 sm:px-6 py-2.5 space-y-2")}>
             <div className="flex items-center gap-2">
-              <SidebarTrigger className="text-muted-foreground hover:text-foreground shrink-0" />
+              {!embebido && <SidebarTrigger className="text-muted-foreground hover:text-foreground shrink-0" />}
               <h2 className="text-base sm:text-lg font-semibold text-foreground mr-auto">Catálogo Showroom</h2>
               <Button size="sm" variant="outline" onClick={() => setExportOpen(true)} className="h-8 shrink-0">
                 <FileDown className="h-4 w-4" />
                 <span className="hidden sm:inline ml-1.5">Descargar catálogo</span>
               </Button>
+              {compartir && (
+                <Button size="sm" variant="outline" onClick={() => setShareOpen(true)} disabled={!compartir.listo} className="h-8 shrink-0">
+                  <Link2 className="h-4 w-4" />
+                  <span className="hidden sm:inline ml-1.5">Compartir enlace</span>
+                </Button>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-muted-foreground">
               Inventario Showroom (NetSuite) actualizado: <span className="font-medium text-foreground">{fechaHoraBogota(actualizado)}</span>
@@ -356,7 +376,17 @@ export default function CatalogoShowroomPage() {
       <DescargarCatalogoShowroomDialog open={exportOpen} onOpenChange={setExportOpen} params={params} total={total}
         seleccionados={[...seleccion.values()]} titulo={tituloFiltro} />
       <DetalleProducto p={detalle} onClose={() => setDetalle(null)} />
-    </SidebarProvider>
+      {compartir && (
+        <CompartirEnlaceDialog
+          open={shareOpen} onOpenChange={setShareOpen} params={params} seleccionados={[...seleccion.values()]} titulo={tituloFiltro}
+          stockOrigen="showroom" whatsapp={compartir.whatsapp}
+          cargarProductos={async () => {
+            const ps = await fetchCatalogoShowroomCompleto({ ...params });
+            return soloUltimas ? ps.filter((p) => p.alerta === "ULTIMAS UNIDADES") : ps;
+          }}
+        />
+      )}
+    </>
   );
 }
 

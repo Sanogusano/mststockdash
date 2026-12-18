@@ -8,15 +8,22 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchCatalogoCompleto } from "@/lib/catalogo-export";
-import { catalogoPublicoUrl, mensajeCatalogoZenvia, type CatalogoProducto } from "@/lib/catalogo";
+import { catalogoPublicoUrl, mensajeCatalogoZenvia } from "@/lib/catalogo";
+
+type ProductoCompartible = { product_id: unknown };
 
 export const fechaHoraBogota = (iso: string) =>
   new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", hour12: true, timeZone: "America/Bogota" })
     .format(new Date(iso)).replace(/\u00a0/g, " ");
 
-export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionados, titulo }: {
+/**
+ * Sin `cargarProductos`, `stockOrigen` ni `whatsapp` comparte el catálogo en línea como siempre.
+ * CRM Tiendas los pasa para compartir el surtido de Showroom con el WhatsApp de la tienda.
+ */
+export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionados, titulo, cargarProductos, stockOrigen, whatsapp }: {
   open: boolean; onOpenChange: (o: boolean) => void; params: Record<string, unknown>;
-  seleccionados: CatalogoProducto[]; titulo: string;
+  seleccionados: ProductoCompartible[]; titulo: string;
+  cargarProductos?: () => Promise<ProductoCompartible[]>; stockOrigen?: "showroom"; whatsapp?: string | null;
 }) {
   const [cargando, setCargando] = useState(false);
   const [res, setRes] = useState<{ url: string; slug: string; expira_en: string; productos: number } | null>(null);
@@ -33,11 +40,13 @@ export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionado
     (async () => {
       setCargando(true);
       try {
-        const ps = seleccionados.length ? seleccionados : await fetchCatalogoCompleto({ ...params }, 300);
+        const ps: ProductoCompartible[] = seleccionados.length ? seleccionados
+          : cargarProductos ? await cargarProductos() : await fetchCatalogoCompleto({ ...params }, 300);
         if (!ps.length) throw new Error("No hay productos para compartir");
         const { data, error } = await supabase.rpc("catalogo_compartir", {
           p_titulo: seleccionados.length ? "Selección" : titulo,
           p_product_ids: ps.slice(0, 300).map((p) => String(p.product_id)),
+          ...(stockOrigen ? { p_stock_origen: stockOrigen, p_whatsapp: whatsapp ?? undefined } : {}),
         });
         if (error) throw error;
         const d = data as any;

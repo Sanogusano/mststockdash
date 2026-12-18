@@ -43,6 +43,8 @@ export type EnvioCrm = {
   id?: number | string; enviado_en: string; cliente: string | null; celular: string | null;
   enfoque: string | null; bono: number | null; compra_minima: number | null; asesora: string | null;
   activacion: string | null; abrio: boolean | null; aperturas: number | null; pidio: boolean | null;
+  /** Descripción usada en una activación especial; solo existe si crm_enviados la entrega. */
+  instruccion?: string | null;
   es_prueba?: boolean | null; anulado?: boolean | null; anulado_por?: string | null; puede_anular?: boolean | null;
 };
 
@@ -76,7 +78,10 @@ export const ENFOQUES = [
   { id: "bono", label: "Bono", descripcion: "Un bono para que vuelva a comprar" },
   { id: "prepedido", label: "Pre-pedido para recoger", descripcion: "Aparta por el catálogo y recoge en tienda" },
   { id: "novedades", label: "Novedades", descripcion: "Lo nuevo que llegó a la tienda" },
+  { id: "especial", label: "Activación especial", descripcion: "Un evento o campaña de la tienda" },
 ] as const;
+/** Largo máximo de la descripción de una activación especial. */
+export const MAX_INSTRUCCION = 400;
 export type Enfoque = (typeof ENFOQUES)[number]["id"];
 
 /** Celular con los 4 dígitos del medio ocultos: 300 •••• 567. */
@@ -179,11 +184,13 @@ export function montosEnvio(enfoque: Enfoque, bono: string, compraMinima: string
 }
 export function cuerpoMensaje(v: {
   location: string; celular: string; enfoque: Enfoque; bono: string; compraMinima: string;
-  enlace: string; asesora: string; pieza: Pieza | null;
+  enlace: string; asesora: string; pieza: Pieza | null; instruccion?: string;
 }) {
   return {
     location_id: v.location, celular: v.celular, enfoque: v.enfoque, ...montosEnvio(v.enfoque, v.bono, v.compraMinima),
     enlace: v.enlace, asesora_nombre: v.asesora.trim(), con_pieza: !!v.pieza, activacion: v.pieza?.activacion ?? null,
+    // La descripción de la activación solo viaja con el enfoque especial.
+    ...(v.enfoque === "especial" ? { instruccion: (v.instruccion ?? "").trim() } : {}),
   };
 }
 

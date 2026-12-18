@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Gift, Loader2, Pencil, Play, RefreshCw, ShoppingBag, Sparkles, Ban } from "lucide-react";
+import { Copy, Download, Gift, Loader2, Pencil, Play, RefreshCw, ShoppingBag, Sparkles, Star, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
-  CLAVE_ASESORA, CLAVE_NUMERO_PRUEBA, ENFOQUES, ROLES_PRUEBA, numeroPruebaValido, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
+  CLAVE_ASESORA, CLAVE_NUMERO_PRUEBA, ENFOQUES, MAX_INSTRUCCION, ROLES_PRUEBA, numeroPruebaValido, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
   urlWhatsapp, type ClienteCrm, type Enfoque, type Freno,
 } from "@/lib/crm-tiendas";
 import { formatCOP } from "@/lib/catalogo";
@@ -23,7 +23,9 @@ type Enlace = { slug: string; token: string; url: string };
 type RespuestaEnvio = { ok?: boolean; motivo?: string; freno?: Freno; enviar_a?: string | null };
 
 /** Llama crm-mensaje y conserva el error que devuelva la función, también con respuesta HTTP de error. */
-async function invocarMensaje(body: Record<string, unknown>): Promise<{ ok?: boolean; mensaje?: string; error?: string }> {
+type RespuestaMensaje = { ok?: boolean; mensaje?: string; error?: string; motivo?: string; bloqueado?: boolean };
+const TEXTO_BLOQUEADO = "Esta descripción no se puede usar. Corrígela e inténtalo de nuevo.";
+async function invocarMensaje(body: Record<string, unknown>): Promise<RespuestaMensaje> {
   const { data, error } = await supabase.functions.invoke("crm-mensaje", { body });
   if (error) {
     let cuerpo: Record<string, unknown> | null = null;
@@ -31,7 +33,10 @@ async function invocarMensaje(body: Record<string, unknown>): Promise<{ ok?: boo
       const c = await (error as { context?: { json?: () => Promise<unknown> } }).context?.json?.();
       if (c && typeof c === "object") cuerpo = c as Record<string, unknown>;
     } catch { /* respuesta sin JSON */ }
-    return { ok: false, error: String(cuerpo?.error ?? cuerpo?.message ?? errMsg(error)) };
+    return {
+      ok: false, bloqueado: cuerpo?.bloqueado === true,
+      error: String(cuerpo?.error ?? cuerpo?.motivo ?? cuerpo?.mensaje ?? cuerpo?.message ?? errMsg(error)),
+    };
   }
   return data && typeof data === "object" ? data : { ok: false, error: "La función respondió sin datos" };
 }
@@ -54,7 +59,7 @@ async function copiarImagen(url: string) {
 const leer = (clave: string) => { try { return localStorage.getItem(clave) ?? ""; } catch { return ""; } };
 const guardar = (clave: string, v: string) => { try { localStorage.setItem(clave, v); } catch { /* sin almacenamiento */ } };
 
-const ICONO_ENFOQUE: Record<Enfoque, typeof Gift> = { bono: Gift, prepedido: ShoppingBag, novedades: Sparkles };
+const ICONO_ENFOQUE: Record<Enfoque, typeof Gift> = { bono: Gift, prepedido: ShoppingBag, novedades: Sparkles, especial: Star };
 
 export function PrepararMensajeSheet(p: {
   cliente: ClienteCrm | null; location: string; freno?: Freno; restante: number;
@@ -89,6 +94,9 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   const [enfoque, setEnfoque] = useState<Enfoque>("bono");
   const [bonoEscrito, setBono] = useState("");
   const [minimaEscrita, setCompraMinima] = useState("");
+  const [instruccion, setInstruccion] = useState("");
+  // Rechazo de la descripción (bloqueado): se muestra junto al campo, no en toast.
+  const [errorInstruccion, setErrorInstruccion] = useState<string | null>(null);
   const [piezaId, setPiezaId] = useState("ninguna");
   const [mensaje, setMensaje] = useState("");
   const [editando, setEditando] = useState(false);
@@ -130,12 +138,17 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         e = { slug, token, url: enlaceCatalogo(slug, token) };
         setEnlace(e);
       }
-      const r = await invocarMensaje(cuerpoMensaje({ location, celular: cliente.celular, enfoque, bono, compraMinima, enlace: e.url, asesora, pieza }));
+      const r = await invocarMensaje(cuerpoMensaje({ location, celular: cliente.celular, enfoque, bono, compraMinima, enlace: e.url, asesora, pieza, instruccion }));
+      if (r.ok === false && r.bloqueado === true) throw Object.assign(new Error(r.error || r.motivo || r.mensaje || TEXTO_BLOQUEADO), { bloqueado: true });
       if (r.ok === false || !r.mensaje) throw new Error(r.error || "La función no devolvió un mensaje");
       return r.mensaje;
     },
+    onMutate: () => setErrorInstruccion(null),
     onSuccess: (m) => { setMensaje(m); setMotivo(null); setEditando(false); },
-    onError: (e) => toast.error(errMsg(e)),
+    onError: (e) => {
+      if ((e as { bloqueado?: boolean }).bloqueado) setErrorInstruccion(errMsg(e));
+      else toast.error(errMsg(e));
+    },
   });
 
   const enviar = useMutation({
@@ -145,6 +158,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         p_bono: montosEnvio(enfoque, bono, compraMinima).bono, p_compra_minima: montosEnvio(enfoque, bono, compraMinima).compra_minima,
         p_mensaje: mensaje, p_slug: enlace?.slug ?? null, p_token: enlace?.token ?? null, p_pieza_id: pieza?.id ?? null,
         p_asesora_nombre: asesora.trim(),
+        ...(enfoque === "especial" ? { p_instruccion: instruccion.trim() } : {}),
         ...(prueba ? { p_prueba: true, p_celular_prueba: numeroPrueba } : {}),
       });
       if (error) throw error;
@@ -187,6 +201,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   });
 
   const sinNombre = !asesora.trim();
+  const faltaInstruccion = enfoque === "especial" && !instruccion.trim();
   const listo = !!mensaje.trim() && !!enlace;
   // La prueba no pasa por el freno, pero necesita un número válido.
   const frenoOk = prueba ? numeroPruebaValido(numeroPrueba) : puedeEnviar(freno, restante);
@@ -241,6 +256,25 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
             <p className="text-sm text-muted-foreground">Si los dejas vacíos se usan los valores sugeridos.</p>
           </div>
         )}
+        {enfoque === "especial" && (
+          <div className="mt-3 space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="crm-instruccion" className="text-sm">Describe la activación</Label>
+              <span className="text-sm tabular-nums text-muted-foreground">{instruccion.length}/{MAX_INSTRUCCION}</span>
+            </div>
+            <Textarea
+              id="crm-instruccion" required rows={4} maxLength={MAX_INSTRUCCION} value={instruccion} disabled={!!chat}
+              aria-invalid={!!errorInstruccion} aria-describedby="crm-instruccion-ayuda"
+              placeholder="Ej.: Noche de compras privada el jueves 8 pm, con asesoría de estilo para clientes invitados."
+              onChange={(e) => { setInstruccion(e.target.value.slice(0, MAX_INSTRUCCION)); setErrorInstruccion(null); }}
+              className={cn("text-base leading-relaxed", errorInstruccion && "border-red-500 focus-visible:ring-red-500")}
+            />
+            {errorInstruccion && <p role="alert" className="text-sm font-medium text-red-700">{errorInstruccion}</p>}
+            <p id="crm-instruccion-ayuda" className="text-sm text-muted-foreground">
+              Describe qué pasa, cuándo y dónde. No escribas descuentos, valores, regalos ni códigos: los beneficios económicos van por el enfoque Bono.
+            </p>
+          </div>
+        )}
       </Paso>
 
       <Paso n={2} titulo="Pieza (opcional)">
@@ -273,10 +307,11 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
           </div>
         ) : !mensaje ? (
           <>
-            <Button type="button" className={cn(grande, "w-full bg-slate-900 text-white hover:bg-slate-800")} disabled={sinNombre} onClick={() => generar.mutate()}>
+            <Button type="button" className={cn(grande, "w-full bg-slate-900 text-white hover:bg-slate-800")} disabled={sinNombre || faltaInstruccion} onClick={() => generar.mutate()}>
               <Sparkles className="mr-2 h-5 w-5" />Generar con IA
             </Button>
             {sinNombre && <p className="mt-2 text-sm text-muted-foreground">Escribe tu nombre para generar el mensaje.</p>}
+            {!sinNombre && faltaInstruccion && <p className="mt-2 text-sm text-muted-foreground">Describe la activación para generar el mensaje.</p>}
           </>
         ) : (
           <div className="space-y-3">
@@ -293,7 +328,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
-              <Button type="button" variant="outline" className="h-11 text-base" disabled={sinNombre || !!chat} onClick={() => generar.mutate()}><RefreshCw className="mr-2 h-4 w-4" />Regenerar</Button>
+              <Button type="button" variant="outline" className="h-11 text-base" disabled={sinNombre || faltaInstruccion || !!chat} onClick={() => generar.mutate()}><RefreshCw className="mr-2 h-4 w-4" />Regenerar</Button>
               <Button type="button" variant="outline" className="h-11 text-base" disabled={!!chat} onClick={() => setEditando((v) => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Ver vista previa" : "Editar"}</Button>
             </div>
           </div>
@@ -347,7 +382,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
               </a>
             </>
           ) : (
-            <Button type="button" className="h-14 w-full bg-slate-900 text-lg tabular-nums text-white hover:bg-slate-800" disabled={!listo || !frenoOk || enviar.isPending} onClick={registrar}>
+            <Button type="button" className="h-14 w-full bg-slate-900 text-lg tabular-nums text-white hover:bg-slate-800" disabled={!listo || !frenoOk || faltaInstruccion || enviar.isPending} onClick={registrar}>
               {enviar.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
               {topeDia ? "Se alcanzó el máximo de hoy" : enEspera ? `Registrar envío en ${mmss(restante)}` : "Registrar envío"}
             </Button>

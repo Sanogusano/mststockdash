@@ -9,6 +9,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CardRed } from "@/components/dashboard/TarjetasRed";
 import { formatCOP } from "@/lib/catalogo";
 import { ENFOQUES, TEXTO_ANULAR, fechaHoraEnvio, totalesEnviados, type EnvioCrm } from "@/lib/crm-tiendas";
@@ -18,12 +19,26 @@ const CHIP_ENFOQUE: Record<string, string> = {
   bono: "border-amber-200 bg-amber-50 text-amber-800",
   prepedido: "border-sky-200 bg-sky-50 text-sky-800",
   novedades: "border-slate-200 bg-slate-100 text-slate-700",
+  especial: "border-violet-200 bg-violet-50 text-violet-800",
 };
 
-function ChipEnfoque({ enfoque }: { enfoque: string | null }) {
+function ChipEnfoque({ enfoque, instruccion }: { enfoque: string | null; instruccion?: string | null }) {
   if (!enfoque) return <>—</>;
   const label = ENFOQUES.find((e) => e.id === enfoque)?.label ?? enfoque;
-  return <span className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-medium ${CHIP_ENFOQUE[enfoque] ?? CHIP_ENFOQUE.novedades}`}>{label}</span>;
+  // La instrucción solo se muestra si viene en el registro; nunca se reconstruye aquí.
+  const texto = enfoque === "especial" ? (instruccion ?? "").trim() : "";
+  const chip = (
+    <span tabIndex={texto ? 0 : undefined} className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-medium ${CHIP_ENFOQUE[enfoque] ?? CHIP_ENFOQUE.novedades}`}>{label}</span>
+  );
+  if (!texto) return chip;
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>{chip}</TooltipTrigger>
+        <TooltipContent className="max-w-xs whitespace-pre-wrap text-sm">{texto}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
 }
 
 export function EnviadosTab({ location }: { location: string }) {
@@ -92,7 +107,7 @@ export function EnviadosTab({ location }: { location: string }) {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell><ChipEnfoque enfoque={envio.enfoque} /></TableCell>
+                      <TableCell><ChipEnfoque enfoque={envio.enfoque} instruccion={envio.instruccion} /></TableCell>
                       <TableCell className="whitespace-nowrap tabular-nums">
                         {envio.bono === null || envio.bono === undefined ? <span className="text-muted-foreground">—</span> : (
                           <>

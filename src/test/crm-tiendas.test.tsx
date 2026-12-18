@@ -21,6 +21,8 @@ vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
 
 import CrmTiendasPage from "@/pages/CrmTiendas";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { CompartirEnlaceDialog } from "@/components/catalogo/CompartirEnlaceDialog";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
   aperturas7d, celularOculto, conteosRango, cuerpoMensaje, enlaceCatalogo, esDormido, esPiezaDelMes, fechaHoraEnvio, filtrarClientes, iniciales,
@@ -100,6 +102,9 @@ describe("reglas de CRM Tiendas", () => {
       enlace: "https://x", asesora_nombre: "Sara", con_pieza: false, activacion: null,
     });
     expect(cuerpoMensaje({ ...base, enfoque: "novedades" })).toMatchObject({ bono: null, compra_minima: null });
+    // La descripción solo viaja con la activación especial.
+    expect(cuerpoMensaje({ ...base, enfoque: "especial", instruccion: " Noche de compras " })).toMatchObject({ enfoque: "especial", instruccion: "Noche de compras", bono: null });
+    expect(cuerpoMensaje({ ...base, enfoque: "bono", instruccion: "Noche de compras" })).not.toHaveProperty("instruccion");
   });
   it("calcula los totales visibles y presenta la fecha en hora de Bogotá", () => {
     const envios = [
@@ -125,12 +130,14 @@ function montar(ruta = "/crm-tiendas") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[ruta]}>
-        <Routes>
-          <Route path="/crm-tiendas" element={<ProtectedRoute><CrmTiendasPage /></ProtectedRoute>} />
-          <Route path="/inventarios" element={<ProtectedRoute><p>Inventario secreto</p></ProtectedRoute>} />
-        </Routes>
-      </MemoryRouter>
+      <TooltipProvider>
+        <MemoryRouter initialEntries={[ruta]}>
+          <Routes>
+            <Route path="/crm-tiendas" element={<ProtectedRoute><CrmTiendasPage /></ProtectedRoute>} />
+            <Route path="/inventarios" element={<ProtectedRoute><p>Inventario secreto</p></ProtectedRoute>} />
+          </Routes>
+        </MemoryRouter>
+      </TooltipProvider>
     </QueryClientProvider>,
   );
 }
@@ -374,5 +381,88 @@ describe("página CRM Tiendas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Se acabó el cupo de mensajes de hoy"));
     expect(screen.getByRole("button", { name: "Registrar envío" })).toBeDisabled();
+  });
+
+  const descripcion = "Noche de compras privada el jueves 8 pm";
+  async function elegirEspecial() {
+    await abrirPanel();
+    fireEvent.click(screen.getByRole("radio", { name: "Activación especial" }));
+    expect(screen.getByText("Un evento o campaña de la tienda")).toBeInTheDocument();
+  }
+
+  it("la activación especial exige la descripción y la envía al generar y al registrar", async () => {
+    await elegirEspecial();
+    const campo = screen.getByLabelText("Describe la activación");
+    expect(campo).toHaveAttribute("maxlength", "400");
+    expect(screen.getByText("0/400")).toBeInTheDocument();
+    expect(screen.getByText(/No escribas descuentos, valores, regalos ni códigos/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generar con IA" })).toBeDisabled();
+    fireEvent.change(campo, { target: { value: descripcion } });
+    expect(screen.getByText(`${descripcion.length}/400`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
+    await screen.findByTestId("burbuja-whatsapp");
+    expect(mocks.invoke).toHaveBeenCalledWith("crm-mensaje", { body: expect.objectContaining({ enfoque: "especial", instruccion: descripcion, bono: null, compra_minima: null }) });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
+    await screen.findByRole("link", { name: "Abrir chat en WhatsApp" });
+    expect(mocks.rpc).toHaveBeenCalledWith("crm_registrar_envio", expect.objectContaining({ p_enfoque: "especial", p_bono: null, p_instruccion: descripcion }));
+  });
+
+  it("si crm-mensaje bloquea la descripción, el error sale junto al campo y no en toast", async () => {
+    mocks.invoke.mockResolvedValue({ data: { ok: false, bloqueado: true, error: "No menciones descuentos ni regalos" }, error: null });
+    await elegirEspecial();
+    fireEvent.change(screen.getByLabelText("Describe la activación"), { target: { value: "20% de descuento el jueves" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No menciones descuentos ni regalos");
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("burbuja-whatsapp")).not.toBeInTheDocument();
+    // Al corregir el texto desaparece el error.
+    fireEvent.change(screen.getByLabelText("Describe la activación"), { target: { value: descripcion } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("Enviados muestra el chip Activación especial", async () => {
+    const original = mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async (fn: string, args: unknown) => {
+      if (fn === "crm_enviados") return { data: { envios: [{ id: 21, enviado_en: "2026-12-18T19:17:00Z", cliente: "Ana Pérez", celular: "300 •••• 567",
+        enfoque: "especial", bono: null, compra_minima: null, asesora: "Sara", activacion: null, abrio: false, aperturas: 0, pidio: false }] }, error: null };
+      return original(fn, args);
+    });
+    montar("/crm-tiendas?tab=enviados");
+    expect(within((await screen.findByText("Ana Pérez")).closest("tr")!).getByText("Activación especial")).toBeInTheDocument();
+  });
+
+  it("la pestaña Catálogo Showroom comparte con el surtido de Showroom y el WhatsApp de la tienda", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
+    const producto = { product_id: 77, nombre: "ARMINIA T-SHIRT", color: "BLACK", precio_full: 149900, precio_pagina: 89900, pct_descuento: 40,
+      disponible_total: 5, alerta: null, tallas: [{ sku: "A-S", talla: "S", disponible: 5, ultimas: false }] };
+    const original = mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async (fn: string, args: unknown) => {
+      if (fn === "crm_segmento") return { data: { clientes: [ana], total: 1, whatsapp: "573160000000" }, error: null };
+      if (fn === "catalogo_showroom_filtros") return { data: { categorias: [], colecciones: [], generos: [], colores: [], tallas: [], precio_min: 0, precio_max: 0 }, error: null };
+      if (fn === "catalogo_showroom_productos") return { data: { total: 1, unidades_total: 5, productos: [producto] }, error: null };
+      if (fn === "catalogo_compartir") return { data: { slug: "zzz9999", expira_en: "2026-12-20T20:00:00Z", productos: 1 }, error: null };
+      return original(fn, args);
+    });
+    montar("/crm-tiendas?tab=catalogo");
+    expect(await screen.findByRole("tab", { name: "Catálogo Showroom" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("ARMINIA T-SHIRT")).toBeInTheDocument();
+    const compartir = screen.getByRole("button", { name: "Compartir enlace" });
+    await waitFor(() => expect(compartir).toBeEnabled());
+    fireEvent.click(compartir);
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("catalogo_compartir", {
+      p_titulo: "Todos", p_product_ids: ["77"], p_stock_origen: "showroom", p_whatsapp: "573160000000",
+    }));
+    expect(await screen.findByDisplayValue("https://monasterysmart.shop/c/zzz9999")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("compartir enlace fuera de CRM Tiendas", () => {
+  afterEach(() => cleanup());
+  it("Personal Shopper llama catalogo_compartir sin origen ni WhatsApp, como siempre", async () => {
+    mocks.rpc.mockReset();
+    mocks.rpc.mockResolvedValue({ data: { slug: "abc1234", expira_en: "2026-12-20T20:00:00Z", productos: 1 }, error: null });
+    render(<CompartirEnlaceDialog open onOpenChange={() => {}} params={{}} seleccionados={[{ product_id: 5 }]} titulo="Todos" />);
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("catalogo_compartir", { p_titulo: "Selección", p_product_ids: ["5"] }));
   });
 });

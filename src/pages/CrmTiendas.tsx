@@ -16,9 +16,10 @@ import { ClientesTab } from "@/components/crm/ClientesTab";
 import { PrepararMensajeSheet } from "@/components/crm/PrepararMensaje";
 import { EnviadosTab } from "@/components/crm/EnviadosTab";
 import { BibliotecaTab } from "@/components/crm/BibliotecaTab";
+import { CatalogoShowroomContenido } from "@/pages/CatalogoShowroom";
 
-type Segmento = { clientes: ClienteCrm[]; total: number };
-const TABS = ["clientes", "enviados", "biblioteca"];
+type Segmento = { clientes: ClienteCrm[]; total: number; whatsapp: string | null };
+const TABS = ["clientes", "enviados", "biblioteca", "catalogo"];
 
 export default function CrmTiendasPage() {
   const { session } = useAuth();
@@ -54,7 +55,7 @@ export default function CrmTiendasPage() {
     queryFn: async (): Promise<Segmento> => {
       const { data, error } = await rpc("crm_segmento", { p_location: location, p_limite: 500 });
       if (error) throw error;
-      return { clientes: data?.clientes ?? [], total: Number(data?.total) || 0 };
+      return { clientes: data?.clientes ?? [], total: Number(data?.total) || 0, whatsapp: (data?.whatsapp as string | null | undefined) ?? null };
     },
   });
   const freno = useQuery({
@@ -83,7 +84,7 @@ export default function CrmTiendasPage() {
     clearTimeout(salida.current);
     salida.current = setTimeout(() => {
       qc.setQueryData<Segmento>(["crm-segmento", location], (s) =>
-        s ? { clientes: s.clientes.filter((c) => c.celular !== celular), total: Math.max(0, s.total - 1) } : s);
+        s ? { ...s, clientes: s.clientes.filter((c) => c.celular !== celular), total: Math.max(0, s.total - 1) } : s);
       setSaliendo(null);
     }, 300);
     ponerFreno(f);
@@ -160,6 +161,7 @@ export default function CrmTiendasPage() {
                     <TabsTrigger value="clientes" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Clientes para contactar</TabsTrigger>
                     <TabsTrigger value="enviados" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Enviados</TabsTrigger>
                     <TabsTrigger value="biblioteca" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Biblioteca de piezas</TabsTrigger>
+                    <TabsTrigger value="catalogo" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Catálogo Showroom</TabsTrigger>
                   </TabsList>
                   <TabsContent value="clientes" className="pt-2">
                     <ClientesTab
@@ -169,6 +171,10 @@ export default function CrmTiendasPage() {
                   </TabsContent>
                   <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
                   <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
+                  {/* Mismo Catálogo Showroom de Personal Shopper; aquí comparte con el surtido y el WhatsApp de la tienda. */}
+                  <TabsContent value="catalogo" className="pt-2">
+                    <CatalogoShowroomContenido compartir={{ whatsapp: segmento.data?.whatsapp ?? null, listo: !!segmento.data }} />
+                  </TabsContent>
                 </Tabs>
               </>
             )}
