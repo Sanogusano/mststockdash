@@ -4449,6 +4449,94 @@ export type Database = {
           },
         ]
       }
+      reverso_recepcion_prendas: {
+        Row: {
+          comentario: string | null
+          id: number
+          producto_id: string | null
+          resultado: string
+          revisado_en: string | null
+          revisado_por: string | null
+          ticket_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comentario?: string | null
+          id?: number
+          producto_id?: string | null
+          resultado: string
+          revisado_en?: string | null
+          revisado_por?: string | null
+          ticket_id?: string | null
+        }
+        Update: {
+          comentario?: string | null
+          id?: number
+          producto_id?: string | null
+          resultado?: string
+          revisado_en?: string | null
+          revisado_por?: string | null
+          ticket_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_recepcion_prendas_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_ticket_productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reverso_recepcion_prendas_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_recepciones"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
+      reverso_recepciones: {
+        Row: {
+          asignado_a: string
+          asignado_email: string | null
+          codigo_escaneado: string
+          escaneado_en: string
+          estado: string
+          notas: string | null
+          revisado_en: string | null
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asignado_a: string
+          asignado_email?: string | null
+          codigo_escaneado: string
+          escaneado_en?: string
+          estado?: string
+          notas?: string | null
+          revisado_en?: string | null
+          ticket_id: string
+        }
+        Update: {
+          asignado_a?: string
+          asignado_email?: string | null
+          codigo_escaneado?: string
+          escaneado_en?: string
+          estado?: string
+          notas?: string | null
+          revisado_en?: string | null
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_recepciones_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: true
+            referencedRelation: "reverso_tickets"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
       reverso_ticket_productos: {
         Row: {
           clasificacion: string | null
@@ -4557,6 +4645,9 @@ export type Database = {
           factura_ns_numero: string | null
           finalizado_cliente_en: string | null
           finalizado_tienda_en: string | null
+          guia_codigos: string[] | null
+          guia_entregada_en: string | null
+          guia_numero: string | null
           nc_ns_aplicada: boolean | null
           nc_ns_fecha: string | null
           nc_ns_id: string | null
@@ -4620,6 +4711,9 @@ export type Database = {
           factura_ns_numero?: string | null
           finalizado_cliente_en?: string | null
           finalizado_tienda_en?: string | null
+          guia_codigos?: string[] | null
+          guia_entregada_en?: string | null
+          guia_numero?: string | null
           nc_ns_aplicada?: boolean | null
           nc_ns_fecha?: string | null
           nc_ns_id?: string | null
@@ -4682,6 +4776,9 @@ export type Database = {
           factura_ns_numero?: string | null
           finalizado_cliente_en?: string | null
           finalizado_tienda_en?: string | null
+          guia_codigos?: string[] | null
+          guia_entregada_en?: string | null
+          guia_numero?: string | null
           nc_ns_aplicada?: boolean | null
           nc_ns_fecha?: string | null
           nc_ns_id?: string | null
@@ -8229,6 +8326,10 @@ export type Database = {
           transacciones: number
         }[]
       }
+      recibir_paquete: {
+        Args: { p_codigo: string; p_forzar?: boolean }
+        Returns: Json
+      }
       refresh_producto_clasificacion: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -10606,6 +10707,11 @@ export type Database = {
           pedidos: number
           venta_neta: number
         }[]
+      }
+      reverso_resumen_ticket: { Args: { p_ticket_id: string }; Returns: Json }
+      revisar_contenido: {
+        Args: { p_notas?: string; p_prendas: Json; p_ticket_id: string }
+        Returns: Json
       }
       rpc_inv_ejec_alertas: {
         Args: { p_fecha?: string }
