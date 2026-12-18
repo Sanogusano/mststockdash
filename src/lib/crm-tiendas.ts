@@ -62,9 +62,9 @@ export function fechaHoraEnvio(iso: string | null | undefined): string {
 
 /** Valores que se envían como enfoque a crm-mensaje y crm_registrar_envio. */
 export const ENFOQUES = [
-  { id: "bono", label: "Bono" },
-  { id: "prepedido", label: "Pre-pedido para recoger en tienda" },
-  { id: "novedades", label: "Novedades" },
+  { id: "bono", label: "Bono", descripcion: "Un bono para que vuelva a comprar" },
+  { id: "prepedido", label: "Pre-pedido para recoger", descripcion: "Aparta por el catálogo y recoge en tienda" },
+  { id: "novedades", label: "Novedades", descripcion: "Lo nuevo que llegó a la tienda" },
 ] as const;
 export type Enfoque = (typeof ENFOQUES)[number]["id"];
 
@@ -76,24 +76,66 @@ export function celularOculto(cel: string | null | undefined): string {
   return `${d.slice(0, 3)} •••• ${d.slice(7)}`;
 }
 
-export type FiltrosClientes = { nivel: string; diasMin: string; diasMax: string; q: string };
+/** Rangos de días sin comprar; "Dormidos" es más de 180. */
+export const RANGOS_DIAS = [
+  { id: "todos", label: "Todos", min: null, max: null },
+  { id: "30-60", label: "30–60 d", min: 30, max: 60 },
+  { id: "61-90", label: "61–90 d", min: 61, max: 90 },
+  { id: "91-120", label: "91–120 d", min: 91, max: 120 },
+  { id: "121-180", label: "121–180 d", min: 121, max: 180 },
+  { id: "dormidos", label: "Dormidos +180 d", min: 181, max: null },
+] as const;
+export const NIVELES = [
+  { id: "todos", label: "Todos" }, { id: "bajo", label: "Bajo" }, { id: "medio", label: "Medio" }, { id: "alto", label: "Alto" },
+] as const;
+export const ORDENES = [
+  { id: "prioridad", label: "Prioridad" },
+  { id: "dias", label: "Más días sin comprar" },
+  { id: "ticket", label: "Mayor ticket" },
+] as const;
+
+const diasDe = (c: ClienteCrm) => Number(c.dias_sin_compra) || 0;
+export const esDormido = (c: ClienteCrm) => diasDe(c) > 180;
+function enRango(dias: number, rango: string): boolean {
+  const r = RANGOS_DIAS.find((x) => x.id === rango);
+  if (!r) return true;
+  return (r.min === null || dias >= r.min) && (r.max === null || dias <= r.max);
+}
+
+export type FiltrosClientes = { nivel: string; rango: string; q: string };
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const numero = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 export function filtrarClientes(cs: ClienteCrm[], f: FiltrosClientes): ClienteCrm[] {
   const q = sinTildes(f.q.trim());
-  const min = numero(f.diasMin);
-  const max = numero(f.diasMax);
   return cs.filter((c) => {
-    const dias = Number(c.dias_sin_compra) || 0;
     if (f.nivel && f.nivel !== "todos" && c.nivel_bono !== f.nivel) return false;
-    if (min !== null && dias < min) return false;
-    if (max !== null && dias > max) return false;
+    if (!enRango(diasDe(c), f.rango)) return false;
     return !q || sinTildes(c.nombre ?? "").includes(q);
   });
 }
+/** Cuántos clientes quedarían en cada rango de días, con el nivel y la búsqueda ya aplicados. */
+export function conteosRango(cs: ClienteCrm[], f: { nivel: string; q: string }): Record<string, number> {
+  const base = filtrarClientes(cs, { ...f, rango: "todos" });
+  return Object.fromEntries(RANGOS_DIAS.map((r) => [r.id, base.filter((c) => enRango(diasDe(c), r.id)).length]));
+}
+/** "prioridad" conserva el orden que entrega crm_segmento (valor comprado en la tienda). */
+export function ordenarClientes(cs: ClienteCrm[], orden: string): ClienteCrm[] {
+  if (orden === "dias") return [...cs].sort((a, b) => diasDe(b) - diasDe(a));
+  if (orden === "ticket") return [...cs].sort((a, b) => (Number(b.ticket) || 0) - (Number(a.ticket) || 0));
+  return cs;
+}
+/** Iniciales para el avatar: primera letra de las dos primeras palabras. */
+export function iniciales(nombre: string | null | undefined): string {
+  const p = (nombre ?? "").trim().split(/\s+/).filter(Boolean);
+  return p.length ? (p[0][0] + (p[1]?.[0] ?? "")).toUpperCase() : "?";
+}
+/** Envíos de los últimos 7 días y cuántos abrieron el catálogo; pct es null si no hubo envíos. */
+export function aperturas7d(envios: EnvioCrm[], ahoraMs: number) {
+  const desde = ahoraMs - 7 * 24 * 60 * 60 * 1000;
+  const recientes = envios.filter((e) => { const t = new Date(e.enviado_en).getTime(); return t >= desde && t <= ahoraMs; });
+  const abrieron = recientes.filter((e) => e.abrio).length;
+  return { total: recientes.length, abrieron, pct: recientes.length ? Math.round((abrieron / recientes.length) * 100) : null };
+}
 
-export const textoFreno = (f: Freno) =>
-  `Enviados hoy ${f.enviados_dia}/${f.max_dia} · esta hora ${f.enviados_hora}/${f.max_hora}`;
 /** Segundos que faltan para poder enviar, descontando el tiempo desde que llegó el dato. */
 export const segundosRestantes = (esperaSeg: number, recibidoMs: number, ahoraMs: number) =>
   Math.max(0, Math.ceil((Number(esperaSeg) || 0) - Math.max(0, ahoraMs - recibidoMs) / 1000));
@@ -144,10 +186,16 @@ export function validarArchivoPieza(f: { type: string; size: number } | null | u
 }
 /** <yyyy-mm>/<uuid>.<ext>, con el mes en hora de Bogotá. */
 export function rutaPieza(fecha: Date, uuid: string, mime: string): string {
+  return `${mesBogota(fecha)}/${uuid}.${EXT[mime] ?? "bin"}`;
+}
+/** yyyy-mm en hora de Bogotá. */
+export function mesBogota(fecha: Date): string {
   const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit" }).formatToParts(fecha);
   const parte = (t: string) => p.find((x) => x.type === t)?.value ?? "";
-  return `${parte("year")}-${parte("month")}/${uuid}.${EXT[mime] ?? "bin"}`;
+  return `${parte("year")}-${parte("month")}`;
 }
+/** La pieza pertenece al mes en curso (su campo mes empieza por yyyy-mm). */
+export const esPiezaDelMes = (mes: string | null | undefined, fecha: Date) => String(mes ?? "").startsWith(mesBogota(fecha));
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 /** "2026-12-01" → "Diciembre 2026", sin pasar por zonas horarias. */

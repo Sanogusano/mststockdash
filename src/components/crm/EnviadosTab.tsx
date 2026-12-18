@@ -1,34 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { MousePointerClick, Send, ShoppingBag } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CardRed } from "@/components/dashboard/TarjetasRed";
 import { formatCOP } from "@/lib/catalogo";
-import { ENFOQUES, fechaHoraEnvio, totalesEnviados, type EnvioCrm } from "@/lib/crm-tiendas";
-import { Aviso, errMsg, rpc } from "./comun";
+import { ENFOQUES, fechaHoraEnvio, totalesEnviados } from "@/lib/crm-tiendas";
+import { Aviso, EstadoVacio, cargarEnviados, errMsg, useToastError } from "./comun";
 
-function Resumen({ titulo, valor, detalle }: { titulo: string; valor: string; detalle: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{titulo}</p>
-      <p className="mt-1 text-2xl font-semibold text-foreground">{valor}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{detalle}</p>
-    </div>
-  );
-}
+const CHIP_ENFOQUE: Record<string, string> = {
+  bono: "border-amber-200 bg-amber-50 text-amber-800",
+  prepedido: "border-sky-200 bg-sky-50 text-sky-800",
+  novedades: "border-slate-200 bg-slate-100 text-slate-700",
+};
 
-function nombreEnfoque(enfoque: string | null) {
-  return ENFOQUES.find((e) => e.id === enfoque)?.label ?? enfoque ?? "—";
+function ChipEnfoque({ enfoque }: { enfoque: string | null }) {
+  if (!enfoque) return <>—</>;
+  const label = ENFOQUES.find((e) => e.id === enfoque)?.label ?? enfoque;
+  return <span className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-medium ${CHIP_ENFOQUE[enfoque] ?? CHIP_ENFOQUE.novedades}`}>{label}</span>;
 }
 
 export function EnviadosTab({ location }: { location: string }) {
-  const consulta = useQuery({
-    queryKey: ["crm-enviados", location],
-    enabled: !!location,
-    queryFn: async (): Promise<EnvioCrm[]> => {
-      const { data, error } = await rpc("crm_enviados", { p_location: location, p_limite: 200 });
-      if (error) throw error;
-      return (data?.envios ?? []) as EnvioCrm[];
-    },
-  });
+  const consulta = useQuery({ queryKey: ["crm-enviados", location], enabled: !!location, queryFn: () => cargarEnviados(location) });
+  useToastError(consulta.error);
   const envios = consulta.data ?? [];
   const totales = totalesEnviados(envios);
 
@@ -36,48 +29,42 @@ export function EnviadosTab({ location }: { location: string }) {
     <div className="min-w-0 space-y-4">
       {consulta.error && <Aviso>{errMsg(consulta.error)}</Aviso>}
       {consulta.isLoading && (
-        <p className="flex items-center gap-2 text-base text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" /> Cargando envíos…
-        </p>
+        <div aria-busy className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+          <Skeleton className="h-72 rounded-xl" />
+        </div>
       )}
       {consulta.data && (
         <>
           <section aria-label="Totales del período visible" className="grid gap-3 sm:grid-cols-3">
-            <Resumen titulo="Enviados" valor={String(totales.enviados)} detalle="Últimos 200 envíos de la tienda" />
-            <Resumen titulo="Abrió catálogo" valor={`${totales.pctAbrio}%`} detalle={`${totales.abrieron} de ${totales.enviados} envíos`} />
-            <Resumen titulo="Pidió" valor={`${totales.pctPidio}%`} detalle={`${totales.pidieron} de ${totales.enviados} envíos`} />
+            <CardRed titulo="Enviados" valor={String(totales.enviados)} detalle="Últimos 200 envíos de la tienda" tono="neutral" icon={Send} />
+            <CardRed titulo="Abrió catálogo" valor={`${totales.pctAbrio}%`} detalle={`${totales.abrieron} de ${totales.enviados} envíos`} tono="neutral" icon={MousePointerClick} />
+            <CardRed titulo="Pidió" valor={`${totales.pctPidio}%`} detalle={`${totales.pidieron} de ${totales.enviados} envíos`} tono="neutral" icon={ShoppingBag} />
           </section>
 
           {envios.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-8 text-center text-base text-muted-foreground">
-              Todavía no hay envíos registrados en esta tienda.
-            </p>
+            <EstadoVacio texto="Todavía no hay envíos registrados en esta tienda" />
           ) : (
-            <div className="min-w-0 rounded-lg border border-border bg-card">
-              <Table className="min-w-[1180px] text-base">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <Table className="min-w-[900px] text-base">
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead>Enfoque</TableHead>
-                    <TableHead>Bono</TableHead>
-                    <TableHead>Asesora</TableHead>
-                    <TableHead>Pieza</TableHead>
-                    <TableHead>Abrió catálogo</TableHead>
-                    <TableHead>Pedido</TableHead>
+                  <TableRow className="bg-slate-50 hover:bg-slate-50">
+                    {["Fecha", "Cliente", "Enfoque", "Bono", "Asesora", "Pieza", "Abrió catálogo", "Pedido"].map((t) => (
+                      <TableHead key={t} className="text-[11px] font-medium uppercase tracking-wider text-slate-600">{t}</TableHead>
+                    ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {envios.map((envio, i) => (
                     <TableRow key={envio.id ?? `${envio.enviado_en}-${envio.celular}-${i}`}>
-                      <TableCell className="whitespace-nowrap">{fechaHoraEnvio(envio.enviado_en)}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">{fechaHoraEnvio(envio.enviado_en)}</TableCell>
                       <TableCell>
                         <p className="font-medium text-foreground">{envio.cliente || "Sin nombre"}</p>
-                        <p className="text-sm text-muted-foreground">{envio.celular || "—"}</p>
+                        <p className="text-sm tabular-nums text-muted-foreground">{envio.celular || "—"}</p>
                       </TableCell>
-                      <TableCell>{nombreEnfoque(envio.enfoque)}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {envio.bono === null || envio.bono === undefined ? "—" : (
+                      <TableCell><ChipEnfoque enfoque={envio.enfoque} /></TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {envio.bono === null || envio.bono === undefined ? <span className="text-muted-foreground">—</span> : (
                           <>
                             <p>{formatCOP(envio.bono)}</p>
                             {envio.compra_minima !== null && envio.compra_minima !== undefined && (
@@ -86,16 +73,16 @@ export function EnviadosTab({ location }: { location: string }) {
                           </>
                         )}
                       </TableCell>
-                      <TableCell>{envio.asesora || "—"}</TableCell>
-                      <TableCell>{envio.activacion || "Sin pieza"}</TableCell>
+                      <TableCell>{envio.asesora || <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>{envio.activacion || <span className="text-muted-foreground">Sin pieza</span>}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         {envio.abrio ? (
-                          <span className="font-medium text-emerald-700">
+                          <span className="font-medium tabular-nums text-emerald-700">
                             ✓ {Number(envio.aperturas) || 0} {Number(envio.aperturas) === 1 ? "apertura" : "aperturas"}
                           </span>
-                        ) : "—"}
+                        ) : <span className="text-muted-foreground">—</span>}
                       </TableCell>
-                      <TableCell>{envio.pidio ? <span className="text-lg font-semibold text-emerald-700">✓</span> : "—"}</TableCell>
+                      <TableCell>{envio.pidio ? <span aria-label="Hizo pedido" className="text-lg font-semibold text-emerald-700">✓</span> : <span className="text-muted-foreground">—</span>}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

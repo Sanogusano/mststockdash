@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Upload } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BUCKET_PIEZAS, etiquetaMes, fechaCorta, rutaPieza, validarArchivoPieza, type Activacion } from "@/lib/crm-tiendas";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
-import { Aviso, cargarBiblioteca, errMsg, rpc, urlPieza } from "./comun";
+import { Aviso, EstadoVacio, cargarBiblioteca, errMsg, rpc, urlPieza, useToastError } from "./comun";
 
 const grande = "h-12 text-base";
 
@@ -22,10 +23,11 @@ export function BibliotecaTab({ puedeCrearActivacion }: { puedeCrearActivacion: 
   const [nueva, setNueva] = useState(false);
   const q = useQuery({ queryKey: ["crm-biblioteca", mes, act], queryFn: () => cargarBiblioteca(mes, act) });
   const d = q.data;
+  useToastError(q.error);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <div>
           <p className="mb-1 text-sm text-muted-foreground">Mes</p>
           <Select value={mes ?? "todos"} onValueChange={(v) => cambiar({ mes: v === "todos" ? null : v })}>
@@ -48,24 +50,32 @@ export function BibliotecaTab({ puedeCrearActivacion }: { puedeCrearActivacion: 
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           {puedeCrearActivacion && <Button variant="outline" className={grande} onClick={() => setNueva(true)}><Plus className="mr-2 h-5 w-5" />Nueva activación</Button>}
-          <Button className={grande} onClick={() => setSubir(true)}><Upload className="mr-2 h-5 w-5" />Subir pieza</Button>
+          <Button className={`${grande} bg-slate-900 text-white hover:bg-slate-800`} onClick={() => setSubir(true)}><Upload className="mr-2 h-5 w-5" />Subir pieza</Button>
         </div>
       </div>
 
       {q.error && <Aviso>{errMsg(q.error)}</Aviso>}
-      {q.isLoading && <p className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando piezas…</p>}
-      {d && d.piezas.length === 0 && <p className="rounded-lg border border-dashed border-border p-8 text-center text-base text-muted-foreground">Aún no hay piezas con estos filtros.</p>}
-      <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+      {q.isLoading && (
+        <div aria-busy className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-xl" />)}
+        </div>
+      )}
+      {d && d.piezas.length === 0 && <EstadoVacio texto="Aún no hay piezas con estos filtros" />}
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         {(d?.piezas ?? []).map((p) => (
-          <li key={p.id} className="overflow-hidden rounded-lg border border-border bg-card">
-            {p.tipo === "video"
-              ? <video src={urlPieza(p.storage_path)} controls preload="metadata" className="aspect-square w-full bg-black object-contain" />
-              : <img src={urlPieza(p.storage_path)} alt={p.descripcion || p.activacion} loading="lazy" className="aspect-square w-full object-cover" />}
+          <li key={p.id} tabIndex={0} className="group overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className="relative">
+              {p.tipo === "video"
+                ? <video src={urlPieza(p.storage_path)} controls preload="metadata" className="aspect-square w-full bg-slate-900 object-contain" />
+                : <img src={urlPieza(p.storage_path)} alt={p.descripcion || p.activacion} loading="lazy" className="aspect-square w-full object-cover" />}
+              <div className="pointer-events-none absolute inset-x-0 top-0 bg-slate-900/80 px-3 py-2 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100 [@media(hover:none)]:opacity-100">
+                <p className="truncate text-sm font-semibold">{p.activacion}</p>
+                <p className="text-xs tabular-nums text-slate-200">{Number(p.usos) || 0} {Number(p.usos) === 1 ? "uso" : "usos"}</p>
+              </div>
+            </div>
             <div className="space-y-0.5 p-3">
-              <p className="truncate text-base font-semibold text-foreground">{p.activacion}</p>
-              {p.descripcion && <p className="truncate text-sm text-foreground">{p.descripcion}</p>}
-              <p className="truncate text-sm text-muted-foreground">{p.creado_por || "Sin autor"}</p>
-              <p className="text-sm text-muted-foreground">{fechaCorta(p.creado_en)} · {Number(p.usos) || 0} {Number(p.usos) === 1 ? "uso" : "usos"}</p>
+              <p className="truncate text-sm font-medium text-foreground">{p.descripcion || (p.tipo === "video" ? "Video" : "Imagen")}</p>
+              <p className="truncate text-xs text-muted-foreground">{p.creado_por || "Sin autor"} · {fechaCorta(p.creado_en)}</p>
             </div>
           </li>
         ))}

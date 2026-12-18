@@ -1,20 +1,21 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Copy, Download, Loader2, MessageCircle, RefreshCw, Sparkles } from "lucide-react";
+import { Copy, Download, Gift, Loader2, Pencil, Play, RefreshCw, ShoppingBag, Sparkles, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
-  CLAVE_ASESORA, ENFOQUES, celularOculto, cuerpoMensaje, enlaceCatalogo, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
-  urlWhatsappWeb, fechaCorta, type ClienteCrm, type Enfoque, type Freno,
+  CLAVE_ASESORA, ENFOQUES, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
+  urlWhatsappWeb, type ClienteCrm, type Enfoque, type Freno,
 } from "@/lib/crm-tiendas";
-import { Aviso, cargarBiblioteca, errMsg, rpc, urlPieza } from "./comun";
+import { formatCOP } from "@/lib/catalogo";
+import { Aviso, WhatsappIcon, cargarBiblioteca, errMsg, rpc, urlPieza, useToastError } from "./comun";
 
 type Enlace = { slug: string; token: string; url: string };
 type RespuestaEnvio = { ok?: boolean; motivo?: string; freno?: Freno };
@@ -50,16 +51,30 @@ async function copiarImagen(url: string) {
 
 const leerAsesora = () => { try { return localStorage.getItem(CLAVE_ASESORA) ?? ""; } catch { return ""; } };
 
+const ICONO_ENFOQUE: Record<Enfoque, typeof Gift> = { bono: Gift, prepedido: ShoppingBag, novedades: Sparkles };
+
 export function PrepararMensajeSheet(p: {
   cliente: ClienteCrm | null; location: string; freno?: Freno; restante: number;
   onCerrar: () => void; onEnviado: (celular: string, freno?: Freno) => void; onFreno: (f: Freno) => void;
 }) {
   return (
     <Sheet open={!!p.cliente} onOpenChange={(o) => !o && p.onCerrar()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+      <SheetContent className="w-full overflow-y-auto bg-slate-50 sm:max-w-[520px]">
         {p.cliente && <Panel key={p.cliente.celular} {...p} cliente={p.cliente} />}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function Paso({ n, titulo, children }: { n: number; titulo: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={`Paso ${n}: ${titulo}`} className="rounded-xl border border-slate-200 bg-white p-4">
+      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold tabular-nums text-white">{n}</span>
+        {titulo}
+      </h3>
+      {children}
+    </section>
   );
 }
 
@@ -69,17 +84,24 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
 }) {
   const [asesora, setAsesora] = useState(leerAsesora);
   const [enfoque, setEnfoque] = useState<Enfoque>("bono");
-  const [bono, setBono] = useState(String(Number(cliente.bono_sugerido) || ""));
-  const [compraMinima, setCompraMinima] = useState(String(Number(cliente.compra_minima) || ""));
+  const [bonoEscrito, setBono] = useState("");
+  const [minimaEscrita, setCompraMinima] = useState("");
   const [piezaId, setPiezaId] = useState("ninguna");
   const [mensaje, setMensaje] = useState("");
+  const [editando, setEditando] = useState(false);
   const [enlace, setEnlace] = useState<Enlace | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
 
   useEffect(() => { try { localStorage.setItem(CLAVE_ASESORA, asesora); } catch { /* sin almacenamiento */ } }, [asesora]);
 
+  // La sugerencia se muestra como placeholder y es el valor que viaja si el campo queda vacío.
+  const bono = bonoEscrito || String(Number(cliente.bono_sugerido) || "");
+  const compraMinima = minimaEscrita || String(Number(cliente.compra_minima) || "");
+
   const biblioteca = useQuery({ queryKey: ["crm-biblioteca", null, null], queryFn: () => cargarBiblioteca(null, null) });
-  const pieza = biblioteca.data?.piezas.find((x) => x.id === piezaId) ?? null;
+  useToastError(biblioteca.error);
+  const piezasMes = (biblioteca.data?.piezas ?? []).filter((x) => esPiezaDelMes(x.mes, new Date()));
+  const pieza = piezasMes.find((x) => x.id === piezaId) ?? null;
 
   const generar = useMutation({
     mutationFn: async () => {
@@ -100,7 +122,8 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
       if (r.ok === false || !r.mensaje) throw new Error(r.error || "La función no devolvió un mensaje");
       return r.mensaje;
     },
-    onSuccess: (m) => { setMensaje(m); setMotivo(null); },
+    onSuccess: (m) => { setMensaje(m); setMotivo(null); setEditando(false); },
+    onError: (e) => toast.error(errMsg(e)),
   });
 
   const enviar = useMutation({
@@ -126,14 +149,17 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         if (r.ok === true) {
           const url = urlWhatsappWeb(cliente.celular, mensaje);
           if (pestana) pestana.location.href = url; else window.open(url, "_blank");
+          toast.success(`Mensaje registrado · ${cliente.nombre || "Sin nombre"}`);
           onEnviado(cliente.celular, r.freno);
           return;
         }
         pestana?.close();
-        setMotivo(mensajeMotivo(r.motivo));
+        const texto = mensajeMotivo(r.motivo);
+        setMotivo(texto);
+        toast.error(texto);
         if (r.freno) onFreno(r.freno);
       },
-      onError: () => pestana?.close(),
+      onError: (e) => { pestana?.close(); toast.error(errMsg(e)); },
     });
   };
 
@@ -146,103 +172,136 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   const sinNombre = !asesora.trim();
   const listo = !!mensaje.trim() && !!enlace;
   const frenoOk = puedeEnviar(freno, restante);
+  const enEspera = !freno?.tope_dia && restante > 0;
   const grande = "h-12 text-base";
+  const marco = (activo: boolean) => cn("rounded-lg border bg-white text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    activo ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900" : "border-slate-200 hover:bg-slate-50");
 
   return (
-    <div className="space-y-5 text-base">
-      <SheetHeader className="text-left">
-        <SheetTitle className="text-2xl">Preparar mensaje</SheetTitle>
-        <SheetDescription className="text-base">
-          <span className="font-semibold text-foreground">{cliente.nombre || "Sin nombre"}</span> · {celularOculto(cliente.celular)} · {Number(cliente.dias_sin_compra) || 0} días sin comprar
-        </SheetDescription>
+    <div className="space-y-4 text-base">
+      <SheetHeader className="space-y-3 text-left">
+        <div>
+          <SheetTitle className="text-xl">Preparar mensaje</SheetTitle>
+          <SheetDescription className="text-base">
+            <span className="font-semibold text-foreground">{cliente.nombre || "Sin nombre"}</span> · <span className="tabular-nums">{celularOculto(cliente.celular)} · {Number(cliente.dias_sin_compra) || 0} días sin comprar</span>
+          </SheetDescription>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="crm-asesora" className="text-sm text-muted-foreground">Tu nombre</Label>
+          <Input id="crm-asesora" value={asesora} onChange={(e) => setAsesora(e.target.value)} placeholder="Como quieres firmar el mensaje" className="h-11 bg-white text-base" />
+        </div>
       </SheetHeader>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="crm-asesora" className="text-base">Tu nombre</Label>
-        <Input id="crm-asesora" value={asesora} onChange={(e) => setAsesora(e.target.value)} placeholder="Como quieres firmar el mensaje" className={grande} />
-      </div>
+      <Paso n={1} titulo="Enfoque">
+        <div role="radiogroup" aria-label="Enfoque" className="space-y-2">
+          {ENFOQUES.map((e) => {
+            const Icono = ICONO_ENFOQUE[e.id];
+            return (
+              <button key={e.id} type="button" role="radio" aria-checked={enfoque === e.id} aria-label={e.label} onClick={() => setEnfoque(e.id)} className={cn(marco(enfoque === e.id), "flex w-full items-center gap-3 p-3")}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700"><Icono className="h-5 w-5" /></span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-foreground">{e.label}</span>
+                  <span className="block text-sm text-muted-foreground">{e.descripcion}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {enfoque === "bono" && (
+          <div className="mt-3 space-y-1.5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="crm-bono" className="text-sm">Valor del bono</Label>
+                <Input id="crm-bono" inputMode="numeric" value={bonoEscrito} placeholder={formatCOP(cliente.bono_sugerido)} onChange={(e) => setBono(e.target.value.replace(/\D/g, ""))} className="h-11 text-base tabular-nums" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="crm-minima" className="text-sm">Compra mínima</Label>
+                <Input id="crm-minima" inputMode="numeric" value={minimaEscrita} placeholder={formatCOP(cliente.compra_minima)} onChange={(e) => setCompraMinima(e.target.value.replace(/\D/g, ""))} className="h-11 text-base tabular-nums" />
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">Si los dejas vacíos se usan los valores sugeridos.</p>
+          </div>
+        )}
+      </Paso>
 
-      <div className="space-y-1.5">
-        <p className="text-base font-medium">Enfoque</p>
-        <div role="radiogroup" aria-label="Enfoque" className="grid gap-2 sm:grid-cols-3">
-          {ENFOQUES.map((e) => (
+      <Paso n={2} titulo="Pieza (opcional)">
+        <div role="radiogroup" aria-label="Pieza" className="grid grid-cols-4 gap-2">
+          <button type="button" role="radio" aria-checked={piezaId === "ninguna"} onClick={() => setPiezaId("ninguna")} className={cn(marco(piezaId === "ninguna"), "flex aspect-square flex-col items-center justify-center gap-1 text-sm text-muted-foreground")}>
+            <Ban aria-hidden className="h-5 w-5" />Sin pieza
+          </button>
+          {biblioteca.isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-lg" />)}
+          {piezasMes.map((x) => (
             <button
-              key={e.id} type="button" role="radio" aria-checked={enfoque === e.id} onClick={() => setEnfoque(e.id)}
-              className={cn("min-h-12 rounded-lg border px-3 py-2 text-base font-medium transition-colors",
-                enfoque === e.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted")}
-            >{e.label}</button>
+              key={x.id} type="button" role="radio" aria-checked={piezaId === x.id} onClick={() => setPiezaId(x.id)}
+              aria-label={`${x.activacion} · ${x.descripcion || (x.tipo === "video" ? "Video" : "Imagen")}`} title={x.activacion}
+              className={cn(marco(piezaId === x.id), "relative aspect-square overflow-hidden")}
+            >
+              {x.tipo === "video"
+                ? <><video src={urlPieza(x.storage_path)} muted preload="metadata" className="h-full w-full bg-slate-900 object-cover" /><Play aria-hidden className="absolute inset-0 m-auto h-6 w-6 fill-white text-white" /></>
+                : <img src={urlPieza(x.storage_path)} alt="" loading="lazy" className="h-full w-full object-cover" />}
+            </button>
           ))}
         </div>
-      </div>
+        {!biblioteca.isLoading && !biblioteca.error && piezasMes.length === 0 && <p className="mt-2 text-sm text-muted-foreground">No hay piezas subidas este mes.</p>}
+        {pieza && <p className="mt-2 truncate text-sm text-muted-foreground"><span className="font-medium text-foreground">{pieza.activacion}</span>{pieza.descripcion ? ` · ${pieza.descripcion}` : ""}</p>}
+      </Paso>
 
-      {enfoque === "bono" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="crm-bono" className="text-base">Valor del bono</Label>
-            <Input id="crm-bono" inputMode="numeric" value={bono} onChange={(e) => setBono(e.target.value.replace(/\D/g, ""))} className={grande} />
+      <Paso n={3} titulo="Mensaje">
+        {generar.isPending ? (
+          <div aria-busy aria-label="Generando mensaje" className="space-y-2 rounded-lg bg-emerald-50 p-3">
+            <Skeleton className="h-4 w-11/12 bg-emerald-200/70" /><Skeleton className="h-4 w-full bg-emerald-200/70" />
+            <Skeleton className="h-4 w-10/12 bg-emerald-200/70" /><Skeleton className="h-4 w-7/12 bg-emerald-200/70" />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="crm-minima" className="text-base">Compra mínima</Label>
-            <Input id="crm-minima" inputMode="numeric" value={compraMinima} onChange={(e) => setCompraMinima(e.target.value.replace(/\D/g, ""))} className={grande} />
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-1.5">
-        <p className="text-base font-medium">Pieza (opcional)</p>
-        <Select value={piezaId} onValueChange={setPiezaId}>
-          <SelectTrigger aria-label="Pieza" className={grande}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ninguna">Sin pieza</SelectItem>
-            {(biblioteca.data?.piezas ?? []).map((x) => (
-              <SelectItem key={x.id} value={x.id}>{x.activacion} · {x.descripcion || (x.tipo === "video" ? "Video" : "Imagen")} · {fechaCorta(x.creado_en)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {biblioteca.error && <p className="text-sm text-destructive">{errMsg(biblioteca.error)}</p>}
-        {pieza && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-            {pieza.tipo === "video"
-              ? <video src={urlPieza(pieza.storage_path)} controls preload="metadata" className="h-28 w-28 rounded-md bg-black object-cover" />
-              : <img src={urlPieza(pieza.storage_path)} alt={pieza.descripcion || pieza.activacion} className="h-28 w-28 rounded-md object-cover" />}
-            <div className="min-w-0 flex-1 space-y-1.5">
-              {pieza.tipo === "video" ? (
-                <>
-                  <Button asChild variant="outline" className={grande}><a href={urlPieza(pieza.storage_path, true)} download><Download className="mr-2 h-5 w-5" />Descargar video</a></Button>
-                  <p className="text-sm text-muted-foreground">Arrástralo al chat</p>
-                </>
-              ) : (
-                <>
-                  <Button type="button" variant="outline" className={grande} disabled={copiar.isPending} onClick={() => copiar.mutate()}><Copy className="mr-2 h-5 w-5" />Copiar imagen</Button>
-                  <p className="text-sm text-muted-foreground">Pégala con Ctrl+V en el chat antes de enviar el texto</p>
-                </>
-              )}
+        ) : !mensaje ? (
+          <>
+            <Button type="button" className={cn(grande, "w-full bg-slate-900 text-white hover:bg-slate-800")} disabled={sinNombre} onClick={() => generar.mutate()}>
+              <Sparkles className="mr-2 h-5 w-5" />Generar con IA
+            </Button>
+            {sinNombre && <p className="mt-2 text-sm text-muted-foreground">Escribe tu nombre para generar el mensaje.</p>}
+          </>
+        ) : (
+          <div className="space-y-3">
+            {editando ? (
+              <Textarea aria-label="Mensaje" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={9} className="text-base leading-relaxed" />
+            ) : (
+              <div className="rounded-lg bg-slate-100 p-3">
+                <div data-testid="burbuja-whatsapp" className="ml-auto max-w-[92%] rounded-lg rounded-tr-none bg-emerald-100 p-2.5 text-slate-900 shadow-sm">
+                  {pieza && (pieza.tipo === "video"
+                    ? <video src={urlPieza(pieza.storage_path)} muted preload="metadata" className="mb-2 max-h-48 w-full rounded-md bg-slate-900 object-cover" />
+                    : <img src={urlPieza(pieza.storage_path)} alt="" className="mb-2 max-h-48 w-full rounded-md object-cover" />)}
+                  <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{mensaje}</p>
+                </div>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" className="h-11 text-base" disabled={sinNombre} onClick={() => generar.mutate()}><RefreshCw className="mr-2 h-4 w-4" />Regenerar</Button>
+              <Button type="button" variant="outline" className="h-11 text-base" onClick={() => setEditando((v) => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Ver vista previa" : "Editar"}</Button>
             </div>
           </div>
         )}
-      </div>
+      </Paso>
 
-      <div className="space-y-2">
-        <Button type="button" variant={mensaje ? "outline" : "default"} className={cn(grande, "w-full")} disabled={generar.isPending || sinNombre} onClick={() => generar.mutate()}>
-          {generar.isPending ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" />Generando…</>
-            : mensaje ? <><RefreshCw className="mr-2 h-5 w-5" />Regenerar</>
-            : <><Sparkles className="mr-2 h-5 w-5" />Generar mensaje</>}
-        </Button>
-        {sinNombre && <p className="text-sm text-muted-foreground">Escribe tu nombre para generar el mensaje.</p>}
-        {generar.error && <Aviso>{errMsg(generar.error)}</Aviso>}
-        {mensaje && <Textarea aria-label="Mensaje" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={9} className="text-base leading-relaxed" />}
-      </div>
-
-      <div className="space-y-2 border-t border-border pt-4">
-        {motivo && <Aviso>{motivo}</Aviso>}
-        {enviar.error && <Aviso>{errMsg(enviar.error)}</Aviso>}
-        {freno?.tope_dia && <Aviso tono="ambar">Se alcanzó el máximo de hoy</Aviso>}
-        {!freno?.tope_dia && restante > 0 && <Aviso tono="ambar">Puedes enviar el siguiente en {mmss(restante)}</Aviso>}
-        <Button type="button" className="h-14 w-full bg-emerald-600 text-lg text-white hover:bg-emerald-700" disabled={!listo || !frenoOk || enviar.isPending} onClick={abrirWhatsapp}>
-          {enviar.isPending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <MessageCircle className="mr-2 h-5 w-5" />}Abrir en WhatsApp
-        </Button>
-        <p className="text-sm text-muted-foreground">Envía desde el WhatsApp Web de la tienda; así las respuestas llegan a la línea de la tienda</p>
-      </div>
+      <Paso n={4} titulo="Enviar">
+        <div className="space-y-3">
+          {pieza && (pieza.tipo === "video" ? (
+            <div className="space-y-1">
+              <Button asChild variant="outline" className={cn(grande, "w-full")}><a href={urlPieza(pieza.storage_path, true)} download><Download className="mr-2 h-5 w-5" />Descargar video</a></Button>
+              <p className="text-sm text-muted-foreground">Arrástralo al chat</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <Button type="button" variant="outline" className={cn(grande, "w-full")} disabled={copiar.isPending} onClick={() => copiar.mutate()}><Copy className="mr-2 h-5 w-5" />Copiar imagen</Button>
+              <p className="text-sm text-muted-foreground">Pégala con Ctrl+V en el chat antes de enviar el texto</p>
+            </div>
+          ))}
+          {motivo && <Aviso tono="ambar">{motivo}</Aviso>}
+          <Button type="button" className="h-14 w-full bg-emerald-600 text-lg tabular-nums text-white hover:bg-emerald-700" disabled={!listo || !frenoOk || enviar.isPending} onClick={abrirWhatsapp}>
+            {enviar.isPending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <WhatsappIcon className="mr-2 h-5 w-5" />}
+            {freno?.tope_dia ? "Se alcanzó el máximo de hoy" : enEspera ? `Abrir en WhatsApp en ${mmss(restante)}` : "Abrir en WhatsApp"}
+          </Button>
+          <p className="text-sm text-muted-foreground">Envía desde el WhatsApp Web de la tienda; así las respuestas llegan a la línea de la tienda</p>
+        </div>
+      </Paso>
     </div>
   );
 }

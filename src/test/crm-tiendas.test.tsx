@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), role: "crm_tienda" }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), role: "crm_tienda", toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/integrations/supabase/client", () => {
   const q: Record<string, unknown> = {};
   for (const m of ["select", "eq", "limit"]) q[m] = () => q;
@@ -22,8 +23,8 @@ vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { ch
 import CrmTiendasPage from "@/pages/CrmTiendas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
-  celularOculto, cuerpoMensaje, enlaceCatalogo, fechaHoraEnvio, filtrarClientes, mensajeMotivo, mmss, puedeEnviar, rutaForzada, rutaInicial,
-  rutaPieza, segundosRestantes, textoFreno, totalesEnviados, urlWhatsappWeb, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
+  aperturas7d, celularOculto, conteosRango, cuerpoMensaje, enlaceCatalogo, esDormido, esPiezaDelMes, fechaHoraEnvio, filtrarClientes, iniciales,
+  mensajeMotivo, mmss, ordenarClientes, puedeEnviar, rutaForzada, rutaInicial, rutaPieza, segundosRestantes, totalesEnviados, urlWhatsappWeb, validarArchivoPieza, type ClienteCrm, type EnvioCrm, type Freno,
 } from "@/lib/crm-tiendas";
 
 const freno: Freno = { puede: true, espera_seg: 0, enviados_hora: 3, max_hora: 20, enviados_dia: 12, max_dia: 60, tope_dia: false };
@@ -44,13 +45,42 @@ describe("reglas de CRM Tiendas", () => {
     expect(celularOculto("3001234567")).toBe("300 •••• 567");
   });
   it("filtra por nivel, rango de días y nombre", () => {
-    const f = { nivel: "todos", diasMin: "", diasMax: "", q: "" };
+    const f = { nivel: "todos", rango: "todos", q: "" };
     expect(filtrarClientes([ana, luz], { ...f, nivel: "alto" })).toEqual([ana]);
-    expect(filtrarClientes([ana, luz], { ...f, diasMin: "60", diasMax: "90" })).toEqual([luz]);
+    expect(filtrarClientes([ana, luz], { ...f, rango: "61-90" })).toEqual([luz]);
+    expect(filtrarClientes([ana, luz], { ...f, rango: "dormidos" })).toEqual([ana]);
     expect(filtrarClientes([ana, luz], { ...f, q: "perez" })).toEqual([ana]);
   });
+  it("los rangos de días no se cruzan y Dormidos es más de 180", () => {
+    const con = (dias: number) => ({ ...ana, celular: String(dias), dias_sin_compra: dias });
+    const cs = [30, 60, 61, 90, 91, 120, 121, 180, 181, 400].map(con);
+    expect(conteosRango(cs, { nivel: "todos", q: "" })).toEqual({ todos: 10, "30-60": 2, "61-90": 2, "91-120": 2, "121-180": 2, dormidos: 2 });
+    expect(esDormido(con(180))).toBe(false);
+    expect(esDormido(con(181))).toBe(true);
+    // El conteo respeta el nivel y la búsqueda activos.
+    expect(conteosRango([ana, luz], { nivel: "bajo", q: "" })).toMatchObject({ todos: 1, "61-90": 1, dormidos: 0 });
+  });
+  it("ordena por prioridad, días sin comprar o ticket", () => {
+    const caro = { ...luz, celular: "1", ticket: 900000, dias_sin_compra: 40 };
+    expect(ordenarClientes([luz, ana, caro], "prioridad")).toEqual([luz, ana, caro]);
+    expect(ordenarClientes([luz, ana, caro], "dias")).toEqual([ana, luz, caro]);
+    expect(ordenarClientes([luz, ana, caro], "ticket")[0]).toBe(caro);
+  });
+  it("calcula el % que abrió el catálogo en los últimos 7 días", () => {
+    const ahora = new Date("2026-12-18T20:00:00Z").getTime();
+    const e = (enviado_en: string, abrio: boolean) => ({ enviado_en, abrio }) as EnvioCrm;
+    expect(aperturas7d([e("2026-12-18T10:00:00Z", true), e("2026-12-12T10:00:00Z", false), e("2026-12-10T10:00:00Z", true)], ahora))
+      .toEqual({ total: 2, abrieron: 1, pct: 50 });
+    expect(aperturas7d([e("2026-12-01T10:00:00Z", true)], ahora)).toEqual({ total: 0, abrieron: 0, pct: null });
+  });
+  it("arma las iniciales y reconoce las piezas del mes en curso", () => {
+    expect(iniciales("Ana Pérez Gómez")).toBe("AP");
+    expect(iniciales("luz")).toBe("L");
+    expect(iniciales(null)).toBe("?");
+    expect(esPiezaDelMes("2026-12-01", new Date("2026-12-18T19:00:00Z"))).toBe(true);
+    expect(esPiezaDelMes("2026-11-01", new Date("2026-12-18T19:00:00Z"))).toBe(false);
+  });
   it("arma el indicador y la cuenta regresiva del freno", () => {
-    expect(textoFreno(freno)).toBe("Enviados hoy 12/60 · esta hora 3/20");
     expect(mmss(125)).toBe("02:05");
     expect(segundosRestantes(90, 1000, 31000)).toBe(60);
     expect(puedeEnviar(freno, 0)).toBe(true);
@@ -113,6 +143,8 @@ describe("página CRM Tiendas", () => {
     localStorage.clear();
     mocks.rpc.mockReset();
     mocks.invoke.mockReset();
+    mocks.toast.success.mockReset();
+    mocks.toast.error.mockReset();
     mocks.rpc.mockImplementation(async (fn: string) => {
       if (fn === "crm_segmento") return { data: { clientes: [ana, luz], total: 2 }, error: null };
       if (fn === "crm_freno") return { data: freno, error: null };
@@ -134,27 +166,60 @@ describe("página CRM Tiendas", () => {
 
   it("devuelve a crm_tienda a su módulo desde otra ruta", async () => {
     montar("/inventarios");
-    expect(await screen.findByRole("heading", { name: "CRM Tiendas" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CRM Tiendas · Showroom" })).toBeInTheDocument();
     expect(screen.queryByText("Inventario secreto")).not.toBeInTheDocument();
   });
 
   it("crm_tienda ve su tienda sin selector, el freno y los celulares ocultos", async () => {
     montar();
     expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();
-    expect(await screen.findByText("Showroom")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CRM Tiendas · Showroom" })).toBeInTheDocument();
+    expect(screen.getByText("Reactiva clientes de la tienda por WhatsApp")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Tienda" })).not.toBeInTheDocument();
-    expect(screen.getByText("Enviados hoy 12/60 · esta hora 3/20")).toBeInTheDocument();
+    const resumen = screen.getByLabelText("Resumen de la tienda");
+    expect(await within(resumen).findByText("12/60")).toBeInTheDocument();
+    expect(within(resumen).getByText("3/20")).toBeInTheDocument();
+    expect(within(resumen).getByText("Por contactar").parentElement).toHaveTextContent("2");
+    expect(screen.getByText("Mostrando 2 de 2 clientes")).toBeInTheDocument();
+    expect(within(tarjeta("Ana Pérez")).getByText("Dormido")).toBeInTheDocument();
+    expect(within(tarjeta("Luz Gómez")).queryByText("Dormido")).not.toBeInTheDocument();
     expect(screen.queryByText(/3001234567/)).not.toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("crm_segmento", { p_location: "69531238615", p_limite: 500 });
   });
 
-  async function generar() {
+  const tarjeta = (nombre: string) => screen.getByText(nombre).closest("li") as HTMLElement;
+  async function abrirPanel() {
     montar();
-    fireEvent.click(await screen.findByText("Ana Pérez"));
+    await screen.findByText("Ana Pérez");
+    fireEvent.click(within(tarjeta("Ana Pérez")).getByRole("button", { name: "Preparar mensaje" }));
     fireEvent.change(await screen.findByLabelText("Tu nombre"), { target: { value: "Sara" } });
-    fireEvent.click(screen.getByRole("button", { name: "Generar mensaje" }));
-    await screen.findByDisplayValue("Hola Ana, te escribe Sara");
   }
+  async function generar() {
+    await abrirPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
+    expect(await screen.findByTestId("burbuja-whatsapp")).toHaveTextContent("Hola Ana, te escribe Sara");
+  }
+
+  it("filtra con los chips de días y de nivel, con su conteo", async () => {
+    montar();
+    await screen.findByText("Ana Pérez");
+    const dias = screen.getByRole("radiogroup", { name: "Días sin comprar" });
+    expect(within(dias).getByRole("radio", { name: "Todos (2)" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dias).getByRole("radio", { name: "61–90 d (1)" })).toBeInTheDocument();
+    fireEvent.click(within(dias).getByRole("radio", { name: "Dormidos +180 d (1)" }));
+    expect(screen.queryByText("Luz Gómez")).not.toBeInTheDocument();
+    expect(screen.getByText("Mostrando 1 de 2 clientes")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Nivel de bono" })).getByRole("radio", { name: "Bajo" }));
+    expect(screen.getByText("No hay clientes en este filtro")).toBeInTheDocument();
+  });
+
+  it("deja editar el mensaje generado y vuelve a la vista previa", async () => {
+    await generar();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Mensaje"), { target: { value: "Hola Ana, soy Sara" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver vista previa" }));
+    expect(screen.getByTestId("burbuja-whatsapp")).toHaveTextContent("Hola Ana, soy Sara");
+  });
 
   it("genera el mensaje, registra el envío, abre WhatsApp Web y quita al cliente", async () => {
     const pestana = { location: { href: "" }, close: vi.fn() };
@@ -174,8 +239,9 @@ describe("página CRM Tiendas", () => {
       p_asesora_nombre: "Sara",
     });
     await waitFor(() => expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument());
+    expect(mocks.toast.success).toHaveBeenCalledWith("Mensaje registrado · Ana Pérez");
     expect(screen.getByText("Luz Gómez")).toBeInTheDocument();
-    expect(await screen.findByText("Enviados hoy 13/60 · esta hora 3/20")).toBeInTheDocument();
+    expect(await screen.findByText("13/60")).toBeInTheDocument();
   });
 
   it("lista los envíos con la asesora, las aperturas, los pedidos y sus totales", async () => {
@@ -208,17 +274,16 @@ describe("página CRM Tiendas", () => {
     await generar();
     fireEvent.click(screen.getByRole("button", { name: "Abrir en WhatsApp" }));
     expect(await screen.findByText("A este cliente ya se le escribió hace poco")).toBeInTheDocument();
+    expect(mocks.toast.error).toHaveBeenCalledWith("A este cliente ya se le escribió hace poco");
     expect(pestana.close).toHaveBeenCalled();
     expect(pestana.location.href).toBe("");
   });
 
   it("muestra tal cual el error de crm-mensaje y no deja enviar sin mensaje", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: false, error: "Se acabó el cupo de mensajes de hoy" }, error: null });
-    montar();
-    fireEvent.click(await screen.findByText("Ana Pérez"));
-    fireEvent.change(await screen.findByLabelText("Tu nombre"), { target: { value: "Sara" } });
-    fireEvent.click(screen.getByRole("button", { name: "Generar mensaje" }));
-    expect(await screen.findByText("Se acabó el cupo de mensajes de hoy")).toBeInTheDocument();
+    await abrirPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Se acabó el cupo de mensajes de hoy"));
     expect(screen.getByRole("button", { name: "Abrir en WhatsApp" })).toBeDisabled();
   });
 });

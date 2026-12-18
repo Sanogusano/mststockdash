@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessagesSquare } from "lucide-react";
+import { Clock, MousePointerClick, Send, Users } from "lucide-react";
+import { CardRed } from "@/components/dashboard/TarjetasRed";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -8,9 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { ROLES_ACTIVACION, ROL_CRM_TIENDA, TIENDAS_CRM, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
+import { ROLES_ACTIVACION, ROL_CRM_TIENDA, TIENDAS_CRM, aperturas7d, mmss, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
-import { Aviso, FrenoIndicador, errMsg, rpc, useEspera } from "@/components/crm/comun";
+import { Aviso, Barra, cargarEnviados, errMsg, rpc, useEspera, useToastError } from "@/components/crm/comun";
 import { ClientesTab } from "@/components/crm/ClientesTab";
 import { PrepararMensajeSheet } from "@/components/crm/PrepararMensaje";
 import { EnviadosTab } from "@/components/crm/EnviadosTab";
@@ -25,6 +26,9 @@ export default function CrmTiendasPage() {
   const qc = useQueryClient();
   const [sp, cambiar] = useParamsUrl();
   const [cliente, setCliente] = useState<ClienteCrm | null>(null);
+  const [saliendo, setSaliendo] = useState<string | null>(null);
+  const salida = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(salida.current), []);
 
   const soloTienda = role === ROL_CRM_TIENDA;
   const locUsuario = session?.user?.app_metadata?.location_id;
@@ -64,63 +68,109 @@ export default function CrmTiendasPage() {
     },
   });
   const restante = useEspera(freno.data, freno.dataUpdatedAt);
+  // Misma consulta de la pestaña Enviados; aquí alimenta la tarjeta de aperturas.
+  const enviados = useQuery({ queryKey: ["crm-enviados", location], enabled: !!location, queryFn: () => cargarEnviados(location) });
+  useToastError(segmento.error);
+  useToastError(freno.error);
 
   const ponerFreno = (f?: Freno) => {
     if (f) qc.setQueryData(["crm-freno", location], f);
     else qc.invalidateQueries({ queryKey: ["crm-freno", location] });
   };
   const enviado = (celular: string, f?: Freno) => {
-    qc.setQueryData<Segmento>(["crm-segmento", location], (s) =>
-      s ? { clientes: s.clientes.filter((c) => c.celular !== celular), total: Math.max(0, s.total - 1) } : s);
+    // La tarjeta se desvanece antes de salir de la lista.
+    setSaliendo(celular);
+    clearTimeout(salida.current);
+    salida.current = setTimeout(() => {
+      qc.setQueryData<Segmento>(["crm-segmento", location], (s) =>
+        s ? { clientes: s.clientes.filter((c) => c.celular !== celular), total: Math.max(0, s.total - 1) } : s);
+      setSaliendo(null);
+    }, 300);
     ponerFreno(f);
     qc.invalidateQueries({ queryKey: ["crm-biblioteca"] });
     qc.invalidateQueries({ queryKey: ["crm-enviados", location] });
     setCliente(null);
   };
 
+  const f = freno.data;
+  const ap = aperturas7d(enviados.data ?? [], Date.now());
+  const enEspera = !!f && !f.tope_dia && restante > 0;
+
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen w-full min-w-0 overflow-x-hidden bg-background">
+      <div className="flex min-h-screen w-full min-w-0 overflow-x-hidden bg-slate-50">
         <AppSidebar />
         <main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
-          <header className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
+          <header className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
             <SidebarTrigger />
-            <MessagesSquare className="h-6 w-6 text-muted-foreground" />
-            <h1 className="text-xl font-semibold text-foreground">CRM Tiendas</h1>
-            <div className="ml-auto">
-              {soloTienda ? (
-                <p className="text-xl font-semibold text-foreground">{tienda}</p>
-              ) : (
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold text-foreground">CRM Tiendas · {tienda}</h1>
+              <p className="text-sm text-muted-foreground">Reactiva clientes de la tienda por WhatsApp</p>
+            </div>
+            {!soloTienda && (
+              <div className="ml-auto">
                 <Select value={location} onValueChange={(v) => cambiar({ tienda: v })}>
-                  <SelectTrigger aria-label="Tienda" className="h-12 w-48 text-base"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Tienda" className="h-11 w-48 text-base"><SelectValue /></SelectTrigger>
                   <SelectContent>{TIENDAS_CRM.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}</SelectContent>
                 </Select>
-              )}
-            </div>
+              </div>
+            )}
           </header>
 
           <div className="w-full min-w-0 space-y-4 p-4 sm:p-6">
             {!location ? (
               <Aviso>Este usuario no tiene una tienda asignada. Pide a un administrador que la configure.</Aviso>
             ) : (
-              <Tabs value={tab} onValueChange={(v) => cambiar({ tab: v === "clientes" ? null : v })}>
-                <TabsList className="h-auto flex-wrap justify-start">
-                  <TabsTrigger value="clientes" className="px-4 py-2.5 text-base">Clientes para contactar</TabsTrigger>
-                  <TabsTrigger value="enviados" className="px-4 py-2.5 text-base">Enviados</TabsTrigger>
-                  <TabsTrigger value="biblioteca" className="px-4 py-2.5 text-base">Biblioteca de piezas</TabsTrigger>
-                </TabsList>
-                <TabsContent value="clientes" className="space-y-4 pt-2">
-                  <div className="rounded-lg border border-border bg-muted/40 px-4 py-3">
-                    <FrenoIndicador freno={freno.data} restante={restante} error={freno.error ? errMsg(freno.error) : null} />
-                  </div>
-                  <ClientesTab
-                    clientes={segmento.data?.clientes ?? []} total={segmento.data?.total ?? 0}
-                    cargando={segmento.isLoading} error={segmento.error ? errMsg(segmento.error) : null} onElegir={setCliente}
+              <>
+                <section aria-label="Resumen de la tienda" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <CardRed
+                    titulo="Por contactar" icon={Users} tono="neutral"
+                    valor={segmento.data ? new Intl.NumberFormat("es-CO").format(segmento.data.total) : "—"}
+                    detalle="clientes del segmento"
                   />
-                </TabsContent>
-                <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
-                <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
-              </Tabs>
+                  <CardRed
+                    titulo="Enviados hoy" icon={Send} tono={f?.tope_dia ? "rose" : "neutral"}
+                    valor={f ? `${f.enviados_dia}/${f.max_dia}` : "—"}
+                    detalle={f ? (
+                      <>
+                        <Barra valor={f.enviados_dia} max={f.max_dia} tono={f.tope_dia ? "rose" : "slate"} />
+                        {f.tope_dia ? <span className="font-medium text-rose-600">Se alcanzó el máximo de hoy</span> : "envíos del día"}
+                      </>
+                    ) : "Consultando envíos…"}
+                  />
+                  <CardRed
+                    titulo="Esta hora" icon={Clock} tono={enEspera ? "amber" : "neutral"}
+                    valor={f ? `${f.enviados_hora}/${f.max_hora}` : "—"}
+                    detalle={f ? (
+                      <>
+                        <Barra valor={f.enviados_hora} max={f.max_hora} tono={enEspera ? "amber" : "slate"} />
+                        {enEspera ? <span className="font-semibold tabular-nums text-amber-700">Siguiente envío en {mmss(restante)}</span> : "envíos de la hora"}
+                      </>
+                    ) : "Consultando envíos…"}
+                  />
+                  <CardRed
+                    titulo="Abrieron el catálogo" icon={MousePointerClick} tono="neutral"
+                    valor={ap.pct === null ? "—" : `${ap.pct}%`}
+                    detalle={ap.total ? `${ap.abrieron} de ${ap.total} envíos · últimos 7 días` : "Sin envíos en los últimos 7 días"}
+                  />
+                </section>
+
+                <Tabs value={tab} onValueChange={(v) => cambiar({ tab: v === "clientes" ? null : v })}>
+                  <TabsList className="h-auto flex-wrap justify-start border border-slate-200 bg-white">
+                    <TabsTrigger value="clientes" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Clientes para contactar</TabsTrigger>
+                    <TabsTrigger value="enviados" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Enviados</TabsTrigger>
+                    <TabsTrigger value="biblioteca" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Biblioteca de piezas</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="clientes" className="pt-2">
+                    <ClientesTab
+                      clientes={segmento.data?.clientes ?? []} total={segmento.data?.total ?? 0} saliendo={saliendo}
+                      cargando={segmento.isLoading} error={segmento.error ? errMsg(segmento.error) : null} onElegir={setCliente}
+                    />
+                  </TabsContent>
+                  <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
+                  <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
+                </Tabs>
+              </>
             )}
           </div>
         </main>
