@@ -139,7 +139,8 @@ describe("página CRM Tiendas", () => {
   let envio: unknown;
   beforeEach(() => {
     mocks.role = "crm_tienda";
-    envio = { ok: true, freno: { ...freno, enviados_dia: 13 } };
+    envio = { ok: true, enviar_a: "573001234567", freno: { ...freno, enviados_dia: 13 } };
+    mocks.role = "crm_tienda";
     localStorage.clear();
     mocks.rpc.mockReset();
     mocks.invoke.mockReset();
@@ -231,12 +232,12 @@ describe("página CRM Tiendas", () => {
     } });
     expect(screen.getByRole("button", { name: "Regenerar" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Abrir chat en WhatsApp" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Registrar y preparar envío" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
     const chat = await screen.findByRole("link", { name: "Abrir chat en WhatsApp" });
     expect(chat).toHaveAttribute("href", `https://api.whatsapp.com/send?phone=573001234567&text=${encodeURIComponent("Hola Ana, te escribe Sara")}`);
     expect(chat).toHaveAttribute("target", "_blank");
     expect(chat).toHaveAttribute("rel", "noopener noreferrer");
-    expect(screen.queryByRole("button", { name: "Registrar y preparar envío" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).not.toBeInTheDocument();
     expect(abrir).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledWith("crm_registrar_envio", {
       p_location: "69531238615", p_celular: "573001234567", p_enfoque: "bono", p_bono: 40000, p_compra_minima: 250000,
@@ -248,6 +249,88 @@ describe("página CRM Tiendas", () => {
     expect(mocks.toast.success).toHaveBeenCalledWith("Mensaje registrado · Ana Pérez");
     expect(screen.getByText("Luz Gómez")).toBeInTheDocument();
     expect(await screen.findByText("13/60")).toBeInTheDocument();
+  });
+
+  it("abre el chat al número que devuelve el servidor (enviar_a)", async () => {
+    envio = { ok: true, enviar_a: "573205550000", freno };
+    await generar();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
+    expect(await screen.findByRole("link", { name: "Abrir chat en WhatsApp" }))
+      .toHaveAttribute("href", `https://api.whatsapp.com/send?phone=573205550000&text=${encodeURIComponent("Hola Ana, te escribe Sara")}`);
+  });
+
+  it("el modo prueba no lo ve la tienda", async () => {
+    await generar();
+    expect(screen.queryByRole("switch", { name: "Modo prueba" })).not.toBeInTheDocument();
+  });
+
+  it("en modo prueba el mensaje va al número de prueba, el cliente sigue en la lista y el freno no cambia", async () => {
+    mocks.role = "admin";
+    envio = { ok: true, prueba: true, enviar_a: "573205550000", freno: { ...freno, enviados_dia: 13 } };
+    await generar();
+    expect(screen.queryByText("Modo prueba: el mensaje irá a tu número, no al cliente")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Modo prueba" }));
+    expect(screen.getByText("Modo prueba: el mensaje irá a tu número, no al cliente")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar envío" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Número de prueba"), { target: { value: "320 555 0000" } });
+    expect(localStorage.getItem("crm_tiendas_numero_prueba")).toBe("3205550000");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
+    expect(await screen.findByRole("link", { name: "Abrir chat en WhatsApp" }))
+      .toHaveAttribute("href", `https://api.whatsapp.com/send?phone=573205550000&text=${encodeURIComponent("Hola Ana, te escribe Sara")}`);
+    expect(mocks.rpc).toHaveBeenCalledWith("crm_registrar_envio", expect.objectContaining({
+      p_celular: "573001234567", p_asesora_nombre: "Sara", p_prueba: true, p_celular_prueba: "3205550000",
+    }));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(Array.from(document.querySelectorAll("li")).some((li) => li.textContent?.includes("Ana Pérez"))).toBe(true);
+    expect(screen.getByText("12/60")).toBeInTheDocument();
+    expect(screen.queryByText("13/60")).not.toBeInTheDocument();
+  });
+
+  it("Enviados marca pruebas y anulados, los saca de los totales y deja anular con confirmación", async () => {
+    const base = { enfoque: "bono", bono: null, compra_minima: null, asesora: "Sara", activacion: null, aperturas: 1 };
+    mocks.rpc.mockImplementation(async (fn: string) => {
+      if (fn === "crm_enviados") return { data: { envios: [
+        { ...base, id: 11, enviado_en: "2026-12-18T19:17:00Z", cliente: "Ana Pérez", celular: "300 •••• 567", abrio: false, pidio: false, puede_anular: true },
+        { ...base, id: 12, enviado_en: "2026-12-18T19:10:00Z", cliente: "Eva Prueba", celular: "320 •••• 000", abrio: true, pidio: true, es_prueba: true, puede_anular: false },
+        { ...base, id: 13, enviado_en: "2026-12-18T19:05:00Z", cliente: "Luz Gómez", celular: "311 •••• 543", abrio: true, pidio: true, anulado: true, anulado_por: "jefe@monastery.co", puede_anular: false },
+      ] }, error: null };
+      if (fn === "crm_anular_envio") return { data: { ok: true, id: 11 }, error: null };
+      if (fn === "crm_segmento") return { data: { clientes: [], total: 0 }, error: null };
+      if (fn === "crm_freno") return { data: freno, error: null };
+      return { data: null, error: { message: `sin mock: ${fn}` } };
+    });
+    montar("/crm-tiendas?tab=enviados");
+    await screen.findByRole("columnheader", { name: "Acción" });
+    const resumen = screen.getByLabelText("Totales del período visible");
+    expect(within(resumen).getByText("1")).toBeInTheDocument();
+    expect(within(resumen).getAllByText("0%")).toHaveLength(2);
+    expect(within(screen.getByText("Eva Prueba").closest("tr")!).getByText("Prueba")).toBeInTheDocument();
+    const anulada = screen.getByText("Luz Gómez").closest("tr")!;
+    expect(within(anulada).getByText("Anulado")).toBeInTheDocument();
+    expect(within(anulada).getByText("por jefe@monastery.co")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Anular" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Anular" }));
+    expect(await screen.findByText("¿El mensaje no se envió? El cliente volverá a la lista y no contará en el límite del día.")).toBeInTheDocument();
+    expect(mocks.rpc).not.toHaveBeenCalledWith("crm_anular_envio", expect.anything());
+    const antes = mocks.rpc.mock.calls.filter((c) => c[0] === "crm_segmento").length;
+    fireEvent.click(screen.getByRole("button", { name: "Sí, anular" }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("crm_anular_envio", { p_id: 11 }));
+    await waitFor(() => expect(mocks.rpc.mock.calls.filter((c) => c[0] === "crm_segmento").length).toBeGreaterThan(antes));
+    expect(mocks.toast.success).toHaveBeenCalledWith("Envío anulado");
+  });
+
+  it("si anular falla muestra el error del servidor tal cual", async () => {
+    const original = mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async (fn: string, args: unknown) => {
+      if (fn === "crm_enviados") return { data: { envios: [{ id: 11, enviado_en: "2026-12-18T19:17:00Z", cliente: "Ana Pérez", celular: "300 •••• 567",
+        enfoque: "bono", bono: null, compra_minima: null, asesora: "Sara", activacion: null, abrio: false, aperturas: 0, pidio: false, puede_anular: true }] }, error: null };
+      if (fn === "crm_anular_envio") return { data: null, error: { message: "Solo se pueden anular envíos de los últimos 15 minutos. Pide apoyo a gerencia." } };
+      return original(fn, args);
+    });
+    montar("/crm-tiendas?tab=enviados");
+    fireEvent.click(await screen.findByRole("button", { name: "Anular" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sí, anular" }));
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Solo se pueden anular envíos de los últimos 15 minutos. Pide apoyo a gerencia."));
   });
 
   it("lista los envíos con la asesora, las aperturas, los pedidos y sus totales", async () => {
@@ -277,11 +360,11 @@ describe("página CRM Tiendas", () => {
     const abrir = vi.spyOn(window, "open");
     envio = { ok: false, motivo: "cooldown" };
     await generar();
-    fireEvent.click(screen.getByRole("button", { name: "Registrar y preparar envío" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
     expect(await screen.findByText("A este cliente ya se le escribió hace poco")).toBeInTheDocument();
     expect(mocks.toast.error).toHaveBeenCalledWith("A este cliente ya se le escribió hace poco");
     expect(screen.queryByRole("link", { name: "Abrir chat en WhatsApp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Registrar y preparar envío" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar envío" })).toBeInTheDocument();
     expect(abrir).not.toHaveBeenCalled();
   });
 
@@ -290,6 +373,6 @@ describe("página CRM Tiendas", () => {
     await abrirPanel();
     fireEvent.click(screen.getByRole("button", { name: "Generar con IA" }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Se acabó el cupo de mensajes de hoy"));
-    expect(screen.getByRole("button", { name: "Registrar y preparar envío" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Registrar envío" })).toBeDisabled();
   });
 });

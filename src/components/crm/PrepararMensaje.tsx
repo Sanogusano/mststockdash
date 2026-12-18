@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, Gift, Loader2, Pencil, Play, RefreshCw, ShoppingBag, Sparkles, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,17 +8,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { useUserRole } from "@/hooks/useUserRole";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
-  CLAVE_ASESORA, ENFOQUES, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
+  CLAVE_ASESORA, CLAVE_NUMERO_PRUEBA, ENFOQUES, ROLES_PRUEBA, numeroPruebaValido, celularOculto, cuerpoMensaje, enlaceCatalogo, esPiezaDelMes, mensajeMotivo, mmss, montosEnvio, puedeEnviar,
   urlWhatsapp, type ClienteCrm, type Enfoque, type Freno,
 } from "@/lib/crm-tiendas";
 import { formatCOP } from "@/lib/catalogo";
 import { Aviso, WhatsappIcon, cargarBiblioteca, errMsg, rpc, urlPieza, useToastError } from "./comun";
 
 type Enlace = { slug: string; token: string; url: string };
-type RespuestaEnvio = { ok?: boolean; motivo?: string; freno?: Freno };
+type RespuestaEnvio = { ok?: boolean; motivo?: string; freno?: Freno; enviar_a?: string | null };
 
 /** Llama crm-mensaje y conserva el error que devuelva la función, también con respuesta HTTP de error. */
 async function invocarMensaje(body: Record<string, unknown>): Promise<{ ok?: boolean; mensaje?: string; error?: string }> {
@@ -49,7 +51,8 @@ async function copiarImagen(url: string) {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }
 
-const leerAsesora = () => { try { return localStorage.getItem(CLAVE_ASESORA) ?? ""; } catch { return ""; } };
+const leer = (clave: string) => { try { return localStorage.getItem(clave) ?? ""; } catch { return ""; } };
+const guardar = (clave: string, v: string) => { try { localStorage.setItem(clave, v); } catch { /* sin almacenamiento */ } };
 
 const ICONO_ENFOQUE: Record<Enfoque, typeof Gift> = { bono: Gift, prepedido: ShoppingBag, novedades: Sparkles };
 
@@ -82,7 +85,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   cliente: ClienteCrm; location: string; freno?: Freno; restante: number;
   onEnviado: (celular: string, freno?: Freno) => void; onFreno: (f: Freno) => void;
 }) {
-  const [asesora, setAsesora] = useState(leerAsesora);
+  const [asesora, setAsesora] = useState(() => leer(CLAVE_ASESORA));
   const [enfoque, setEnfoque] = useState<Enfoque>("bono");
   const [bonoEscrito, setBono] = useState("");
   const [minimaEscrita, setCompraMinima] = useState("");
@@ -93,8 +96,15 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
   const [motivo, setMotivo] = useState<string | null>(null);
   // Enlace del chat; solo existe cuando el envío quedó registrado.
   const [chat, setChat] = useState<string | null>(null);
+  const { role } = useUserRole();
+  const qc = useQueryClient();
+  const puedeProbar = !!role && ROLES_PRUEBA.includes(role);
+  const [modoPrueba, setModoPrueba] = useState(false);
+  const [numeroPrueba, setNumeroPrueba] = useState(() => leer(CLAVE_NUMERO_PRUEBA));
+  const prueba = puedeProbar && modoPrueba;
+  useEffect(() => { guardar(CLAVE_NUMERO_PRUEBA, numeroPrueba); }, [numeroPrueba]);
 
-  useEffect(() => { try { localStorage.setItem(CLAVE_ASESORA, asesora); } catch { /* sin almacenamiento */ } }, [asesora]);
+  useEffect(() => { guardar(CLAVE_ASESORA, asesora); }, [asesora]);
 
   // La sugerencia se muestra como placeholder y es el valor que viaja si el campo queda vacío.
   const bono = bonoEscrito || String(Number(cliente.bono_sugerido) || "");
@@ -135,6 +145,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         p_bono: montosEnvio(enfoque, bono, compraMinima).bono, p_compra_minima: montosEnvio(enfoque, bono, compraMinima).compra_minima,
         p_mensaje: mensaje, p_slug: enlace?.slug ?? null, p_token: enlace?.token ?? null, p_pieza_id: pieza?.id ?? null,
         p_asesora_nombre: asesora.trim(),
+        ...(prueba ? { p_prueba: true, p_celular_prueba: numeroPrueba } : {}),
       });
       if (error) throw error;
       return (data ?? {}) as RespuestaEnvio;
@@ -147,8 +158,15 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
     enviar.mutate(undefined, {
       onSuccess: (r) => {
         if (r.ok === true) {
-          setChat(urlWhatsapp(cliente.celular, mensaje));
+          // El chat se abre siempre al número que devuelve el servidor.
+          setChat(urlWhatsapp(r.enviar_a || (prueba ? `57${numeroPrueba}` : cliente.celular), mensaje));
           setEditando(false);
+          if (prueba) {
+            // La prueba no quita al cliente de la lista ni mueve el freno; solo aparece en Enviados.
+            toast.success("Prueba registrada · el mensaje irá a tu número");
+            qc.invalidateQueries({ queryKey: ["crm-enviados", location] });
+            return;
+          }
           toast.success(`Mensaje registrado · ${cliente.nombre || "Sin nombre"}`);
           onEnviado(cliente.celular, r.freno);
           return;
@@ -170,8 +188,10 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
 
   const sinNombre = !asesora.trim();
   const listo = !!mensaje.trim() && !!enlace;
-  const frenoOk = puedeEnviar(freno, restante);
-  const enEspera = !freno?.tope_dia && restante > 0;
+  // La prueba no pasa por el freno, pero necesita un número válido.
+  const frenoOk = prueba ? numeroPruebaValido(numeroPrueba) : puedeEnviar(freno, restante);
+  const topeDia = !prueba && !!freno?.tope_dia;
+  const enEspera = !prueba && !freno?.tope_dia && restante > 0;
   const grande = "h-12 text-base";
   const marco = (activo: boolean) => cn("rounded-lg border bg-white text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     activo ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900" : "border-slate-200 hover:bg-slate-50");
@@ -280,6 +300,28 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
         )}
       </Paso>
 
+      {puedeProbar && (
+        <section aria-label="Modo prueba" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="crm-modo-prueba" className="text-base font-medium">Modo prueba</Label>
+            <Switch id="crm-modo-prueba" checked={modoPrueba} disabled={!!chat || enviar.isPending} onCheckedChange={setModoPrueba} />
+          </div>
+          {modoPrueba && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="crm-numero-prueba" className="text-sm">Número de prueba</Label>
+                <Input
+                  id="crm-numero-prueba" inputMode="numeric" maxLength={10} value={numeroPrueba} placeholder="3001234567" disabled={!!chat}
+                  onChange={(e) => setNumeroPrueba(e.target.value.replace(/\D/g, "").slice(0, 10))} className="h-11 text-base tabular-nums"
+                />
+                {!!numeroPrueba && !numeroPruebaValido(numeroPrueba) && <p className="text-sm text-red-700">Escribe un celular de 10 dígitos que empiece por 3.</p>}
+              </div>
+              <Aviso tono="ambar">Modo prueba: el mensaje irá a tu número, no al cliente</Aviso>
+            </>
+          )}
+        </section>
+      )}
+
       <Paso n={4} titulo="Enviar">
         <div className="space-y-3">
           {pieza && (pieza.tipo === "video" ? (
@@ -307,7 +349,7 @@ function Panel({ cliente, location, freno, restante, onEnviado, onFreno }: {
           ) : (
             <Button type="button" className="h-14 w-full bg-slate-900 text-lg tabular-nums text-white hover:bg-slate-800" disabled={!listo || !frenoOk || enviar.isPending} onClick={registrar}>
               {enviar.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
-              {freno?.tope_dia ? "Se alcanzó el máximo de hoy" : enEspera ? `Registrar y preparar envío en ${mmss(restante)}` : "Registrar y preparar envío"}
+              {topeDia ? "Se alcanzó el máximo de hoy" : enEspera ? `Registrar envío en ${mmss(restante)}` : "Registrar envío"}
             </Button>
           )}
           <p className="text-sm text-muted-foreground">Envía desde el WhatsApp Web de la tienda; así las respuestas llegan a la línea de la tienda</p>

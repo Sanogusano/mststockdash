@@ -10,6 +10,12 @@ export const ROLES_ACTIVACION = ["admin", "gerencia"];
 export const TIENDAS_CRM = [{ id: "69531238615", nombre: "Showroom" }];
 export const BUCKET_PIEZAS = "crm-piezas";
 export const CLAVE_ASESORA = "crm_tiendas_asesora";
+/** El modo prueba envía el mensaje al número de quien prueba; solo admin y gerencia. */
+export const ROLES_PRUEBA = ["admin", "gerencia"];
+export const CLAVE_NUMERO_PRUEBA = "crm_tiendas_numero_prueba";
+/** Celular colombiano de 10 dígitos que empieza por 3, igual a lo que valida el servidor. */
+export const numeroPruebaValido = (v: string) => /^3\d{9}$/.test(v);
+export const TEXTO_ANULAR = "¿El mensaje no se envió? El cliente volverá a la lista y no contará en el límite del día.";
 
 export const esRutaCrm = (pathname: string) => pathname === RUTA_CRM || pathname.startsWith(`${RUTA_CRM}/`);
 /** Ruta a la que se debe llevar al usuario, o null si puede quedarse donde está. */
@@ -37,10 +43,15 @@ export type EnvioCrm = {
   id?: number | string; enviado_en: string; cliente: string | null; celular: string | null;
   enfoque: string | null; bono: number | null; compra_minima: number | null; asesora: string | null;
   activacion: string | null; abrio: boolean | null; aperturas: number | null; pidio: boolean | null;
+  es_prueba?: boolean | null; anulado?: boolean | null; anulado_por?: string | null; puede_anular?: boolean | null;
 };
 
-/** Totales de los envíos que entrega crm_enviados para la tienda visible. */
-export function totalesEnviados(envios: EnvioCrm[]) {
+/** Las pruebas y los anulados no son envíos reales: no entran en ninguna métrica. */
+export const cuentaComoEnvio = (e: EnvioCrm) => !e.es_prueba && !e.anulado;
+
+/** Totales de los envíos que entrega crm_enviados para la tienda visible, sin pruebas ni anulados. */
+export function totalesEnviados(todos: EnvioCrm[]) {
+  const envios = todos.filter(cuentaComoEnvio);
   const enviados = envios.length;
   const abrieron = envios.filter((e) => e.abrio).length;
   const pidieron = envios.filter((e) => e.pidio).length;
@@ -131,7 +142,7 @@ export function iniciales(nombre: string | null | undefined): string {
 /** Envíos de los últimos 7 días y cuántos abrieron el catálogo; pct es null si no hubo envíos. */
 export function aperturas7d(envios: EnvioCrm[], ahoraMs: number) {
   const desde = ahoraMs - 7 * 24 * 60 * 60 * 1000;
-  const recientes = envios.filter((e) => { const t = new Date(e.enviado_en).getTime(); return t >= desde && t <= ahoraMs; });
+  const recientes = envios.filter(cuentaComoEnvio).filter((e) => { const t = new Date(e.enviado_en).getTime(); return t >= desde && t <= ahoraMs; });
   const abrieron = recientes.filter((e) => e.abrio).length;
   return { total: recientes.length, abrieron, pct: recientes.length ? Math.round((abrieron / recientes.length) * 100) : null };
 }
