@@ -965,6 +965,7 @@ export type Database = {
           expira_en: string
           product_ids: string[]
           slug: string
+          stock_origen: string
           titulo: string | null
           ultima_vista: string | null
           vistas: number
@@ -978,6 +979,7 @@ export type Database = {
           expira_en?: string
           product_ids: string[]
           slug: string
+          stock_origen?: string
           titulo?: string | null
           ultima_vista?: string | null
           vistas?: number
@@ -990,6 +992,7 @@ export type Database = {
           expira_en?: string
           product_ids?: string[]
           slug?: string
+          stock_origen?: string
           titulo?: string | null
           ultima_vista?: string | null
           vistas?: number
@@ -1571,6 +1574,348 @@ export type Database = {
           variant_id?: string
         }
         Relationships: []
+      }
+      crm_activaciones: {
+        Row: {
+          activa: boolean
+          creado_en: string
+          creado_por: string | null
+          id: number
+          nombre: string
+        }
+        ComputedFields: never
+        Insert: {
+          activa?: boolean
+          creado_en?: string
+          creado_por?: string | null
+          id?: number
+          nombre: string
+        }
+        Update: {
+          activa?: boolean
+          creado_en?: string
+          creado_por?: string | null
+          id?: number
+          nombre?: string
+        }
+        Relationships: []
+      }
+      crm_cliente_tienda: {
+        Row: {
+          celular: string
+          compras: number
+          location_id: string
+          ultima_compra: string | null
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          celular: string
+          compras?: number
+          location_id: string
+          ultima_compra?: string | null
+          valor?: number
+        }
+        Update: {
+          celular?: string
+          compras?: number
+          location_id?: string
+          ultima_compra?: string | null
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_cliente_tienda_celular_fkey"
+            columns: ["celular"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["celular"]
+          },
+        ]
+      }
+      crm_clientes: {
+        Row: {
+          actualizado_en: string
+          celular: string
+          compras_online: number
+          compras_tienda: number
+          email: string | null
+          netsuite_entity_id: string | null
+          nombre: string | null
+          shopify_customer_id: string | null
+          suscrito: boolean
+          ticket_tienda: number
+          ultima_compra: string | null
+          ultima_compra_tienda: string | null
+          ultimo_producto: string | null
+          valor_tienda: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          celular: string
+          compras_online?: number
+          compras_tienda?: number
+          email?: string | null
+          netsuite_entity_id?: string | null
+          nombre?: string | null
+          shopify_customer_id?: string | null
+          suscrito?: boolean
+          ticket_tienda?: number
+          ultima_compra?: string | null
+          ultima_compra_tienda?: string | null
+          ultimo_producto?: string | null
+          valor_tienda?: number
+        }
+        Update: {
+          actualizado_en?: string
+          celular?: string
+          compras_online?: number
+          compras_tienda?: number
+          email?: string | null
+          netsuite_entity_id?: string | null
+          nombre?: string | null
+          shopify_customer_id?: string | null
+          suscrito?: boolean
+          ticket_tienda?: number
+          ultima_compra?: string | null
+          ultima_compra_tienda?: string | null
+          ultimo_producto?: string | null
+          valor_tienda?: number
+        }
+        Relationships: []
+      }
+      crm_config_tienda: {
+        Row: {
+          activo: boolean
+          cooldown_dias: number
+          dias_sin_compra: number
+          intervalo_min_seg: number
+          location_id: string
+          max_bono: number
+          max_compras_tienda: number
+          max_dia: number
+          max_hora: number
+          max_ia_dia: number
+          max_ticket: number
+          whatsapp: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          cooldown_dias?: number
+          dias_sin_compra?: number
+          intervalo_min_seg?: number
+          location_id: string
+          max_bono?: number
+          max_compras_tienda?: number
+          max_dia?: number
+          max_hora?: number
+          max_ia_dia?: number
+          max_ticket?: number
+          whatsapp: string
+        }
+        Update: {
+          activo?: boolean
+          cooldown_dias?: number
+          dias_sin_compra?: number
+          intervalo_min_seg?: number
+          location_id?: string
+          max_bono?: number
+          max_compras_tienda?: number
+          max_dia?: number
+          max_hora?: number
+          max_ia_dia?: number
+          max_ticket?: number
+          whatsapp?: string
+        }
+        Relationships: []
+      }
+      crm_contactos: {
+        Row: {
+          asesora: string | null
+          asesora_email: string | null
+          bono_valor: number | null
+          catalogo_slug: string | null
+          celular: string | null
+          compra_minima: number | null
+          destinatario_token: string | null
+          enfoque: string | null
+          enviado_en: string
+          id: number
+          location_id: string
+          mensaje: string | null
+          pieza_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asesora?: string | null
+          asesora_email?: string | null
+          bono_valor?: number | null
+          catalogo_slug?: string | null
+          celular?: string | null
+          compra_minima?: number | null
+          destinatario_token?: string | null
+          enfoque?: string | null
+          enviado_en?: string
+          id?: number
+          location_id: string
+          mensaje?: string | null
+          pieza_id?: string | null
+        }
+        Update: {
+          asesora?: string | null
+          asesora_email?: string | null
+          bono_valor?: number | null
+          catalogo_slug?: string | null
+          celular?: string | null
+          compra_minima?: number | null
+          destinatario_token?: string | null
+          enfoque?: string | null
+          enviado_en?: string
+          id?: number
+          location_id?: string
+          mensaje?: string | null
+          pieza_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_contactos_celular_fkey"
+            columns: ["celular"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["celular"]
+          },
+          {
+            foreignKeyName: "crm_contactos_pieza_id_fkey"
+            columns: ["pieza_id"]
+            isOneToOne: false
+            referencedRelation: "crm_piezas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_ia_uso: {
+        Row: {
+          asesora: string | null
+          celular: string | null
+          creado_en: string
+          id: number
+          location_id: string | null
+          tokens_entrada: number | null
+          tokens_salida: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          asesora?: string | null
+          celular?: string | null
+          creado_en?: string
+          id?: number
+          location_id?: string | null
+          tokens_entrada?: number | null
+          tokens_salida?: number | null
+        }
+        Update: {
+          asesora?: string | null
+          celular?: string | null
+          creado_en?: string
+          id?: number
+          location_id?: string | null
+          tokens_entrada?: number | null
+          tokens_salida?: number | null
+        }
+        Relationships: []
+      }
+      crm_pedidos: {
+        Row: {
+          canal: string
+          celular: string
+          creado_en: string
+          fuente: string
+          id_cliente_externo: string | null
+          location_id: string | null
+          pedido_id: string
+          productos: string[] | null
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          canal: string
+          celular: string
+          creado_en: string
+          fuente: string
+          id_cliente_externo?: string | null
+          location_id?: string | null
+          pedido_id: string
+          productos?: string[] | null
+          total?: number
+        }
+        Update: {
+          canal?: string
+          celular?: string
+          creado_en?: string
+          fuente?: string
+          id_cliente_externo?: string | null
+          location_id?: string | null
+          pedido_id?: string
+          productos?: string[] | null
+          total?: number
+        }
+        Relationships: []
+      }
+      crm_piezas: {
+        Row: {
+          activacion_id: number
+          activo: boolean
+          bytes: number
+          creado_en: string
+          creado_por: string | null
+          creado_por_email: string | null
+          descripcion: string | null
+          id: string
+          mes: string
+          mime: string
+          storage_path: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          activacion_id: number
+          activo?: boolean
+          bytes: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          descripcion?: string | null
+          id?: string
+          mes: string
+          mime: string
+          storage_path: string
+          tipo: string
+        }
+        Update: {
+          activacion_id?: number
+          activo?: boolean
+          bytes?: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          descripcion?: string | null
+          id?: string
+          mes?: string
+          mime?: string
+          storage_path?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_piezas_activacion_id_fkey"
+            columns: ["activacion_id"]
+            isOneToOne: false
+            referencedRelation: "crm_activaciones"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       descuentos_tiendas: {
         Row: {
@@ -7692,6 +8037,44 @@ export type Database = {
           zona: string
         }[]
       }
+      crm_activacion_crear: { Args: { p_nombre: string }; Returns: Json }
+      crm_biblioteca: {
+        Args: { p_activacion_id?: number; p_mes?: string }
+        Returns: Json
+      }
+      crm_catalogo_tienda: { Args: { p_location: string }; Returns: Json }
+      crm_freno: { Args: { p_location: string }; Returns: Json }
+      crm_pieza_registrar: {
+        Args: {
+          p_activacion_id: number
+          p_bytes: number
+          p_descripcion?: string
+          p_mime: string
+          p_storage_path: string
+        }
+        Returns: Json
+      }
+      crm_recalcular: { Args: Record<PropertyKey, never>; Returns: Json }
+      crm_registrar_envio: {
+        Args: {
+          p_bono: number
+          p_celular: string
+          p_compra_minima: number
+          p_enfoque: string
+          p_location: string
+          p_mensaje: string
+          p_pieza_id?: string
+          p_slug: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      crm_rol_ok: { Args: Record<PropertyKey, never>; Returns: boolean }
+      crm_segmento: {
+        Args: { p_limite?: number; p_location: string }
+        Returns: Json
+      }
+      crm_tienda_ok: { Args: { p_location: string }; Returns: boolean }
       cron_snapshot_netsuite: {
         Args: Record<PropertyKey, never>
         Returns: string
