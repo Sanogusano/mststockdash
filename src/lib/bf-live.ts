@@ -162,13 +162,18 @@ export function bfDeltaLabel(pct: number) {
   return `${pct >= 0 ? "▲ +" : "▼ -"}${bfPercent(pct)}`;
 }
 
-/** Ranking chip: green when the store grew, red when it fell, "nuevo" when it had not sold at this hour yesterday. */
-export function bfRankingDeltaChip(varPct: number | null | undefined): { label: string; tone: "success" | "destructive" | "muted" } {
-  if (varPct === null || varPct === undefined || !Number.isFinite(Number(varPct))) return { label: "nuevo", tone: "muted" };
+/** Ranking chip: green when the store grew, red when it fell, muted when it had not sold at this hour yesterday. */
+export function bfRankingDeltaChip(varPct: number | null | undefined): { label: string; tone: "success" | "destructive" | "muted"; title?: string } {
+  if (varPct === null || varPct === undefined || !Number.isFinite(Number(varPct))) return { label: "sin dato ayer", tone: "muted", title: "Ayer a esta hora la tienda no tenía ventas; no hay con qué comparar." };
   const pct = Number(varPct);
   return pct >= 0
     ? { label: `▲ ${bfPercent(pct)}`, tone: "success" }
     : { label: `▼ ${bfPercent(pct)}`, tone: "destructive" };
+}
+
+/** Current month name in Bogota, in Spanish lowercase, e.g. "diciembre". */
+export function bogotaMonthLabel(now: number) {
+  return new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", month: "long" }).format(now).toLocaleLowerCase("es-CO");
 }
 
 /** Bogota date for the section title, e.g. "sábado 28 nov". */

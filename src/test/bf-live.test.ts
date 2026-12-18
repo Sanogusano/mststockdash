@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BF_REFRESH_INTERVAL, bogotaDayLabel, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, canConfigureVentasVivo, vvRefreshInterval, vvSoundEnabled, vvEventGoalPct, vvMilestoneKey, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfToday } from "@/lib/bf-live";
+import { BF_REFRESH_INTERVAL, bogotaDayLabel, bogotaMonthLabel, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, canConfigureVentasVivo, vvRefreshInterval, vvSoundEnabled, vvEventGoalPct, vvMilestoneKey, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfToday } from "@/lib/bf-live";
 
 const hoy = (over: Partial<BfToday> = {}): BfToday => ({
   tiendas_venta: 0, tiendas_pedidos: 0, online_venta: 0, online_pedidos: 0,
@@ -99,6 +99,10 @@ describe("Black Friday Live rules", () => {
     expect(onlineVsYesterdayPct(100000000, 100000000)).toBe(0);
     expect(onlineVsYesterdayPct(100000000, 0)).toBeNull();
   });
+  it("names the current Bogota month in Spanish lowercase across the month boundary", () => {
+    expect(bogotaMonthLabel(Date.parse("2026-12-01T04:59:59Z"))).toBe("noviembre");
+    expect(bogotaMonthLabel(Date.parse("2026-12-01T05:00:00Z"))).toBe("diciembre");
+  });
   it("titles the section with the Bogota weekday, day and short month", () => {
     expect(bogotaDayLabel(Date.parse("2026-11-28T16:45:00Z"))).toBe("sábado 28 nov");
     expect(bogotaDayLabel(Date.parse("2026-11-28T04:59:00Z"))).toBe("viernes 27 nov");
@@ -136,9 +140,10 @@ describe("ranking delta chip", () => {
     expect(bfRankingDeltaChip(12)).toEqual({ label: "▲ 12%", tone: "success" });
     expect(bfRankingDeltaChip(-5)).toEqual({ label: "▼ 5%", tone: "destructive" });
   });
-  it("says nuevo when the store had not sold at this hour yesterday", () => {
-    expect(bfRankingDeltaChip(null)).toEqual({ label: "nuevo", tone: "muted" });
-    expect(bfRankingDeltaChip(undefined)).toEqual({ label: "nuevo", tone: "muted" });
+  it("explains when the store had not sold at this hour yesterday", () => {
+    const expected = { label: "sin dato ayer", tone: "muted", title: "Ayer a esta hora la tienda no tenía ventas; no hay con qué comparar." };
+    expect(bfRankingDeltaChip(null)).toEqual(expected);
+    expect(bfRankingDeltaChip(undefined)).toEqual(expected);
   });
 });
 

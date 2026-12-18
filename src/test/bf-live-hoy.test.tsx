@@ -37,6 +37,7 @@ describe("Black Friday Live HOY section", () => {
     expect(text).toContain("VENTA HOY TOTAL");
     expect(text).toContain("$165 M");
     expect(text).toContain("Meta del día $100 M · 165%");
+    expect(text).toContain("Lo que falta del presupuesto de noviembre ÷ 3 días");
     expect(text).toContain("ONLINE HOY");
     expect(text).toContain("12 pedidos");
     expect(text).toContain("▲ +25% vs ayer a esta hora");
@@ -121,7 +122,7 @@ describe("Black Friday Live HOY section", () => {
     expect(text).toContain("según facturas NetSuite · actualiza cada 10 min");
   });
 
-  it("marks each ranking row with its variance: up green, down red, null nuevo", () => {
+  it("marks each ranking row with its variance: up green, down red, null without yesterday data", () => {
     const { text, html } = renderSection(
       <Today hoy={hoy({ tiendas_venta: 90_000_000, tiendas_pedidos: 14, online_venta: 20_000_000, online_pedidos: 5,
         online_ayer_misma_hora: 20_000_000, online_ayer: 40_000_000, tiendas_ayer: 90_000_000,
@@ -134,7 +135,9 @@ describe("Black Friday Live HOY section", () => {
     );
     expect(text).toContain("▲ 12%");
     expect(text).toContain("▼ 5%");
-    expect(text).toContain("nuevo");
+    expect(text).toContain("sin dato ayer");
+    expect(text).not.toContain("nuevo");
+    expect(html).toContain('title="Ayer a esta hora la tienda no tenía ventas; no hay con qué comparar."');
     expect(html).toContain("text-success");
     expect(html).toContain("text-destructive");
   });

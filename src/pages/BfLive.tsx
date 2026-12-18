@@ -11,7 +11,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EventosDialog } from "@/components/ventas-vivo/EventosDialog";
-import { vvRefreshInterval, vvMilestoneKey, vvSoundEnabled, vvEventGoalPct, canConfigureVentasVivo, bogotaDayLabel, bogotaTime, bfDeltaLabel, bfRankingDeltaChip, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, risenStores, productThumbnail, storeVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfLiveData, type BfBudgetAmount, type BfBudgetGroup, type BfToday, type LiveOrder, milestoneStep, milestoneLabel, salesMilestone } from "@/lib/bf-live";
+import { vvRefreshInterval, vvMilestoneKey, vvSoundEnabled, vvEventGoalPct, canConfigureVentasVivo, bogotaDayLabel, bogotaMonthLabel, bogotaTime, bfDeltaLabel, bfRankingDeltaChip, budgetMoney, budgetPace, expectedMonthProgress, canViewVentasVivo, countdown, isNewOrder, liveMoney, onlineVsYesterdayPct, risenStores, productThumbnail, storeVsYesterdayPct, todayPacePct, todayPaceTone, todayTotal, type BfLiveData, type BfBudgetAmount, type BfBudgetGroup, type BfToday, type LiveOrder, milestoneStep, milestoneLabel, salesMilestone } from "@/lib/bf-live";
 
 /** Plays the cash-register mp3; falls back to the synthesized sound when the file cannot play. */
 export function playOrderSound(el: HTMLAudioElement | null, ctx: AudioContext | null) {
@@ -160,6 +160,7 @@ function TodayCard({ label, value, note, big = false, children }: { label: strin
 }
 
 export function Today({ hoy, now }: { hoy: BfToday; now: number }) {
+  const month = bogotaMonthLabel(now);
   const total = todayTotal(hoy);
   const pct = todayPacePct(total, Number(hoy.meta_dia) || 0);
   const tone = todayPaceTone(pct);
@@ -172,7 +173,7 @@ export function Today({ hoy, now }: { hoy: BfToday; now: number }) {
         <div className="mt-auto pt-4">
           <progress className={`bf-bar bf-budget-bar bf-budget-${tone}`} max={100} value={Math.min(100, Math.max(0, pct))} aria-label="Avance contra la meta del día" />
           <p className="mt-2 text-xs text-muted-foreground">Meta del día {budgetMoney(Number(hoy.meta_dia) || 0)} · {todayPercent(pct)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Lo que falta del presupuesto de noviembre ÷ {hoy.dias_restantes} días</p>
+          <p className="mt-1 text-xs text-muted-foreground">Lo que falta del presupuesto de {month} ÷ {hoy.dias_restantes} días</p>
         </div>
       </TodayCard>
       <TodayCard label="ONLINE HOY" value={hoy.online_venta} note={`${hoy.online_pedidos.toLocaleString("es-CO")} pedidos`}>
@@ -215,7 +216,7 @@ function TodayRanking({ rows }: { rows: { tienda: string; venta: number; pedidos
   return <div className="mt-6">
     <h3 className="mb-4 text-sm font-semibold tracking-wide text-muted-foreground">RANKING TIENDAS HOY</h3>
     {rows.length ? <div className="space-y-5">{shown.map((r, i) => { const chip = bfRankingDeltaChip(r.var_pct); return <div key={r.tienda} className={`rounded-md px-2 py-1 transition-colors ${risen.has(r.tienda) ? "bf-kpi-flash" : ""}`}>
-      <div className="flex items-start justify-between gap-3 text-sm"><span className="flex min-w-0 items-center gap-2 break-words"><span className="tabular-nums text-muted-foreground">{i + 1}.</span>{i === 0 && <Crown className="h-4 w-4 shrink-0 text-success" />}{r.tienda}</span><span className="flex shrink-0 items-center gap-2"><strong className="tabular-nums">{liveMoney(r.venta)}</strong><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${RANKING_CHIP_TONE[chip.tone]}`}>{chip.label}</span></span></div>
+      <div className="flex items-start justify-between gap-3 text-sm"><span className="flex min-w-0 items-center gap-2 break-words"><span className="tabular-nums text-muted-foreground">{i + 1}.</span>{i === 0 && <Crown className="h-4 w-4 shrink-0 text-success" />}{r.tienda}</span><span className="flex shrink-0 items-center gap-2"><strong className="tabular-nums">{liveMoney(r.venta)}</strong><span title={chip.title} className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${RANKING_CHIP_TONE[chip.tone]}`}>{chip.label}</span></span></div>
       <progress className="bf-bar bf-bar-small mt-2" max={max} value={Math.max(0, Number(r.venta) || 0)} aria-label={r.tienda} />
       <p className="mt-1 text-xs text-muted-foreground">{(Number(r.pedidos) || 0).toLocaleString("es-CO")} ventas</p>
     </div>; })}</div> : <p className="text-sm text-muted-foreground">Aún no llegan ventas de tiendas hoy</p>}
@@ -271,14 +272,15 @@ function BudgetGroup({ group, expected }: { group: BfBudgetGroup; expected: numb
 }
 
 function Budget({ budget, now }: { budget: BfLiveData["presupuesto_bloques"]; now: number }) {
+  const month = bogotaMonthLabel(now);
   const general = budget.general;
   const expected = expectedMonthProgress(now);
   return <section className="bf-budget">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-sm text-muted-foreground">GENERAL</p><h2 className="bf-budget-title">Faltan <span className="text-success"><Remaining value={general.falta} /></span></h2><p className="text-sm text-muted-foreground">para el presupuesto de noviembre</p></div>
+      <div><p className="text-sm text-muted-foreground">GENERAL</p><h2 className="bf-budget-title">Faltan <span className="text-success"><Remaining value={general.falta} /></span></h2><p className="text-sm text-muted-foreground">para el presupuesto de {month}</p></div>
       <strong className="bf-percent text-success">{budgetPercent(general.pct)}</strong>
     </div>
-    <div className="mt-5"><BudgetBar pct={general.pct} expected={expected} label="Presupuesto general de noviembre" /></div>
+    <div className="mt-5"><BudgetBar pct={general.pct} expected={expected} label={`Presupuesto general de ${month}`} /></div>
     <p className="mt-2 text-sm text-muted-foreground">Vendido {budgetMoney(general.vendido)} · Presupuesto {budgetMoney(general.presupuesto)}</p>
     {["Tiendas", "Ecommerce"].map(name => {
       const group = budget.grupos.find(item => item.grupo === name);
