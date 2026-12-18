@@ -5,7 +5,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), exportar: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc,
+  from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) }) } }));
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: "tienda", isAdmin: false, loading: false }) }));
 vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
 vi.mock("@/lib/xls-export", () => ({ exportToXLS: mocks.exportar }));

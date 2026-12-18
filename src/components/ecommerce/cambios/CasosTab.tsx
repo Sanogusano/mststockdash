@@ -16,6 +16,7 @@ import {
   nivelDias, normalizarCasos, urlPedidoShopify, type Bandeja, type Caso,
 } from "@/lib/casos-cambios";
 import { errMsg, useParamsUrl } from "./useParamsUrl";
+import { GenerarNotaCredito, NotasCreditoGeneradas } from "./NotaCredito";
 
 const CLASE_CLS: Record<string, string> = {
   Talla: "bg-blue-100 text-blue-800 border-blue-200",
@@ -153,6 +154,7 @@ function DetalleCaso({ caso: c }: { caso: Caso }) {
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Próxima acción</p>
           <p className="text-base font-semibold text-foreground">{c.proxima_accion || "—"}</p>
         </div>
+        <GenerarNotaCredito caso={c} />
       </SheetHeader>
 
       <Seccion titulo="Línea de tiempo">
@@ -209,6 +211,8 @@ function DetalleCaso({ caso: c }: { caso: Caso }) {
           <Fila etiqueta="Reembolso">{[fmtCOP(c.reembolso.valor), fechaReembolso].filter(Boolean).join(" · ")}</Fila>
         )}
       </Seccion>
+
+      <NotasCreditoGeneradas ticketId={c.ticket_id} />
 
       <Seccion titulo="Prendas">
         <div className="space-y-2">
