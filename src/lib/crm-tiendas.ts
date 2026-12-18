@@ -6,6 +6,8 @@ export const ROL_CRM_TIENDA = "crm_tienda";
 export const ROLES_CRM = ["admin", "gerencia", "personal_shopper", ROL_CRM_TIENDA];
 /** Roles que pueden crear activaciones comerciales. */
 export const ROLES_ACTIVACION = ["admin", "gerencia"];
+/** Roles que pueden subir piezas a la biblioteca; las tiendas solo eligen piezas existentes. */
+export const ROLES_SUBIDA_PIEZA = ["admin", "gerencia", "marketing_vendedor"];
 export type TiendaCrm = { id: string; nombre: string };
 /** Respaldo del selector cuando no se puede leer la lista de tiendas activas. */
 export const TIENDA_SHOWROOM: TiendaCrm = { id: "69531238615", nombre: "Showroom" };

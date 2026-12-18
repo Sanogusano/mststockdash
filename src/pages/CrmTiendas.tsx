@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { ROLES_ACTIVACION, ROL_CRM_TIENDA, TIENDA_SHOWROOM, aperturas7d, mmss, tiendaElegida, tituloCatalogoTienda, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
+import { ROLES_ACTIVACION, ROLES_SUBIDA_PIEZA, ROL_CRM_TIENDA, TIENDA_SHOWROOM, aperturas7d, mmss, tiendaElegida, tituloCatalogoTienda, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
 import { Aviso, Barra, cargarEnviados, cargarTiendasCrm, errMsg, rpc, useEspera, useToastError } from "@/components/crm/comun";
 import { ClientesTab } from "@/components/crm/ClientesTab";
@@ -178,7 +178,12 @@ export default function CrmTiendasPage() {
                     />
                   </TabsContent>
                   <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
-                  <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
+                  <TabsContent value="biblioteca" className="pt-2">
+                    <BibliotecaTab
+                      puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)}
+                      puedeSubirPieza={!!role && ROLES_SUBIDA_PIEZA.includes(role)}
+                    />
+                  </TabsContent>
                   {/* Catálogo con el inventario de la tienda visible; comparte con su surtido y su WhatsApp. */}
                   <TabsContent value="catalogo" className="pt-2">
                     <CatalogoShowroomContenido key={location}

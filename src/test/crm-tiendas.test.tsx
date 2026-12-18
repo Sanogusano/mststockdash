@@ -203,6 +203,30 @@ describe("página CRM Tiendas", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("crm_segmento", { p_location: "69531238615", p_limite: 500 });
   });
 
+  it.each([
+    ["crm_tienda", false],
+    ["personal_shopper", false],
+    ["admin", true],
+    ["gerencia", true],
+    ["marketing_vendedor", true],
+  ])("%s: visibilidad de Subir pieza = %s", async (role, visible) => {
+    mocks.role = role;
+    montar("/crm-tiendas?tab=biblioteca");
+    expect(await screen.findByText("Aún no hay piezas con estos filtros")).toBeInTheDocument();
+    if (visible) expect(screen.getByRole("button", { name: "Subir pieza" })).toBeInTheDocument();
+    else expect(screen.queryByRole("button", { name: "Subir pieza" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Subir pieza" })).not.toBeInTheDocument();
+  });
+
+  it("marketing_vendedor puede subir piezas, pero no crear activaciones", async () => {
+    mocks.role = "marketing_vendedor";
+    montar("/crm-tiendas?tab=biblioteca");
+    fireEvent.click(await screen.findByRole("button", { name: "Subir pieza" }));
+    expect(await screen.findByRole("dialog", { name: "Subir pieza" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Archivo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva activación" })).not.toBeInTheDocument();
+  });
+
   const tarjeta = (nombre: string) => screen.getByText(nombre).closest("li") as HTMLElement;
   async function abrirPanel() {
     montar();

@@ -15,7 +15,7 @@ import { Aviso, EstadoVacio, cargarBiblioteca, errMsg, rpc, urlPieza, useToastEr
 
 const grande = "h-12 text-base";
 
-export function BibliotecaTab({ puedeCrearActivacion }: { puedeCrearActivacion: boolean }) {
+export function BibliotecaTab({ puedeCrearActivacion, puedeSubirPieza }: { puedeCrearActivacion: boolean; puedeSubirPieza: boolean }) {
   const [sp, cambiar] = useParamsUrl();
   const mes = sp.get("mes");
   const act = sp.get("act") ? Number(sp.get("act")) : null;
@@ -50,7 +50,7 @@ export function BibliotecaTab({ puedeCrearActivacion }: { puedeCrearActivacion: 
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           {puedeCrearActivacion && <Button variant="outline" className={grande} onClick={() => setNueva(true)}><Plus className="mr-2 h-5 w-5" />Nueva activación</Button>}
-          <Button className={`${grande} bg-slate-900 text-white hover:bg-slate-800`} onClick={() => setSubir(true)}><Upload className="mr-2 h-5 w-5" />Subir pieza</Button>
+          {puedeSubirPieza && <Button className={`${grande} bg-slate-900 text-white hover:bg-slate-800`} onClick={() => setSubir(true)}><Upload className="mr-2 h-5 w-5" />Subir pieza</Button>}
         </div>
       </div>
 
@@ -81,7 +81,7 @@ export function BibliotecaTab({ puedeCrearActivacion }: { puedeCrearActivacion: 
         ))}
       </ul>
 
-      {subir && <SubirPieza activaciones={(d?.activaciones ?? []).filter((a) => a.activa)} onCerrar={() => setSubir(false)} />}
+      {puedeSubirPieza && subir && <SubirPieza activaciones={(d?.activaciones ?? []).filter((a) => a.activa)} onCerrar={() => setSubir(false)} />}
       {nueva && <NuevaActivacion onCerrar={() => setNueva(false)} />}
     </div>
   );
