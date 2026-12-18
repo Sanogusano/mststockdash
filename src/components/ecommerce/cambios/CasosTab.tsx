@@ -17,6 +17,11 @@ import {
 } from "@/lib/casos-cambios";
 import { errMsg, useParamsUrl } from "./useParamsUrl";
 import { GenerarNotaCredito, NotasCreditoGeneradas } from "./NotaCredito";
+import { RevisarContenidoSheet } from "./RevisarContenido";
+import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { rolPuedeNotaCredito } from "@/lib/nota-credito-reverso";
+import { ACCION_NOVEDAD, ACCION_REVISAR, esMiCaso, nombreAsignado } from "@/lib/recibir-paquetes";
 
 const CLASE_CLS: Record<string, string> = {
   Talla: "bg-blue-100 text-blue-800 border-blue-200",
@@ -38,6 +43,8 @@ export function CasosTab() {
   const bandeja = (BANDEJAS.find((b) => b.key === sp.get("bandeja"))?.key ?? "por_atender") as Bandeja;
   const buscar = sp.get("q") ?? "";
   const abierto = sp.get("caso");
+  const soloMios = sp.get("mios") === "1";
+  const correo = useAuth().session?.user?.email;
   const hasta = hoyBogota();
   const desde = restarDias(hasta, DIAS_CASOS);
 
@@ -50,7 +57,10 @@ export function CasosTab() {
     },
   });
   const casos = q.data;
-  const encontrados = useMemo(() => buscarCasos(casos ?? [], buscar), [casos, buscar]);
+  const encontrados = useMemo(() => {
+    const e = buscarCasos(casos ?? [], buscar);
+    return soloMios ? e.filter((c) => esMiCaso(c.asignado_email, correo)) : e;
+  }, [casos, buscar, soloMios, correo]);
   const conteo = useMemo(() => contarBandejas(encontrados), [encontrados]);
   const lista = useMemo(() => casosDeBandeja(encontrados, bandeja), [encontrados, bandeja]);
   const caso = useMemo(() => (abierto ? (casos ?? []).find((c) => c.ticket_id === abierto) ?? null : null), [casos, abierto]);
@@ -71,7 +81,11 @@ export function CasosTab() {
             </button>
           ))}
         </div>
-        <div className="relative w-full sm:w-96">
+        <Button type="button" variant={soloMios ? "default" : "outline"} size="sm" className="h-9" aria-pressed={soloMios}
+          onClick={() => cambiar({ mios: soloMios ? null : "1" })}>
+          Mis casos
+        </Button>
+        <div className="relative w-full sm:w-96 sm:ml-auto">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input aria-label="Buscar caso" placeholder="Cliente, correo, documento, pedido o ticket…" className="h-9 pl-8"
             value={buscar} onChange={(e) => cambiar({ q: e.target.value || null })} />
@@ -87,12 +101,12 @@ export function CasosTab() {
 
       {casos && (
         <Card className="min-w-0 overflow-hidden">
-          <div className="hidden sm:grid grid-cols-[minmax(0,1.2fr)_100px_90px_minmax(0,1.6fr)] gap-3 border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
-            <span>Cliente</span><span>Tipo</span><span>Días abierto</span><span>Próxima acción</span>
+          <div className="hidden sm:grid grid-cols-[minmax(0,1.2fr)_100px_90px_minmax(0,1.6fr)_110px] gap-3 border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
+            <span>Cliente</span><span>Tipo</span><span>Días abierto</span><span>Próxima acción</span><span>Asignado a</span>
           </div>
           {lista.length === 0 && (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              {buscar ? "Ningún caso coincide con la búsqueda en esta bandeja." : "No hay casos en esta bandeja."}
+              {buscar ? "Ningún caso coincide con la búsqueda en esta bandeja." : soloMios ? "No tienes casos asignados en esta bandeja." : "No hay casos en esta bandeja."}
             </p>
           )}
           <ul className="divide-y divide-border">
@@ -101,7 +115,7 @@ export function CasosTab() {
               return (
                 <li key={c.ticket_id}>
                   <button type="button" onClick={() => cambiar({ caso: c.ticket_id })}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.2fr)_100px_90px_minmax(0,1.6fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left transition hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none">
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.2fr)_100px_90px_minmax(0,1.6fr)_110px] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left transition hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-foreground">{c.cliente_nombre || "Sin nombre"}</span>
                       <span className="block text-xs text-muted-foreground">{c.pedido_original ? `Pedido #${c.pedido_original}` : "Sin pedido"}</span>
@@ -111,7 +125,12 @@ export function CasosTab() {
                       nivel === "ambar" && "text-amber-600 font-semibold", nivel === "rojo" && "text-red-600 font-semibold")}>
                       {textoDias(c.dias_abierto)}
                     </span>
-                    <span className="order-3 sm:order-none min-w-0 text-sm font-semibold text-foreground">{c.proxima_accion || "—"}</span>
+                    <span className={cn("order-3 sm:order-none min-w-0 text-sm font-semibold", c.proxima_accion === ACCION_NOVEDAD ? "text-red-600" : "text-foreground")}>{c.proxima_accion || "—"}</span>
+                    <span data-testid="asignado-a" className="order-5 sm:order-none col-span-2 sm:col-span-1 min-w-0 truncate text-xs sm:text-sm text-muted-foreground">
+                      {nombreAsignado(c.asignado_email)
+                        ? <><span className="sm:hidden">Asignado a </span>{nombreAsignado(c.asignado_email)}</>
+                        : <span className="hidden sm:inline">—</span>}
+                    </span>
                   </button>
                 </li>
               );
@@ -122,7 +141,7 @@ export function CasosTab() {
 
       <Sheet open={!!abierto} onOpenChange={(o) => !o && cambiar({ caso: null })}>
         <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
-          {caso ? <DetalleCaso caso={caso} /> : (
+          {caso ? <DetalleCaso caso={caso} alRevisar={() => cambiar({ revisar: caso.ticket_id })} /> : (
             <SheetHeader>
               <SheetTitle>Caso</SheetTitle>
               <SheetDescription>{q.isLoading ? "Cargando…" : "Este caso no está en los últimos 120 días."}</SheetDescription>
@@ -130,11 +149,13 @@ export function CasosTab() {
           )}
         </SheetContent>
       </Sheet>
+      <RevisarContenidoSheet />
     </div>
   );
 }
 
-function DetalleCaso({ caso: c }: { caso: Caso }) {
+function DetalleCaso({ caso: c, alRevisar }: { caso: Caso; alRevisar: () => void }) {
+  const { role } = useUserRole();
   const linea = c.linea_tiempo ?? [];
   const actual = indicePasoActual(linea);
   const urlOriginal = urlPedidoShopify(c.pedido_original_shopify_id);
@@ -152,8 +173,11 @@ function DetalleCaso({ caso: c }: { caso: Caso }) {
         </SheetDescription>
         <div className="rounded-md border border-border bg-muted/40 p-3">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Próxima acción</p>
-          <p className="text-base font-semibold text-foreground">{c.proxima_accion || "—"}</p>
+          <p className={cn("text-base font-semibold", c.proxima_accion === ACCION_NOVEDAD ? "text-red-600" : "text-foreground")}>{c.proxima_accion || "—"}</p>
         </div>
+        {c.proxima_accion === ACCION_REVISAR && rolPuedeNotaCredito(role) && (
+          <Button type="button" className="w-full" onClick={alRevisar}>Revisar contenido</Button>
+        )}
         <GenerarNotaCredito caso={c} />
       </SheetHeader>
 

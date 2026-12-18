@@ -9,6 +9,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   rpc: mocks.rpc, functions: { invoke: mocks.invoke },
   from: (t: string) => ({ select: () => ({ eq: (c: string, v: string) => { mocks.eq(t, c, v); return { order: mocks.historial }; } }) }),
 } }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co" } }, loading: false }) }));
 vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: mocks.role === "admin", loading: false }) }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toast, error: vi.fn() } }));
 import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";

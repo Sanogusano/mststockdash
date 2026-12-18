@@ -16,7 +16,7 @@ export type PrendaCaso = {
 };
 export type Caso = {
   ticket_id: string; ticket?: string | null; bandeja: string; clase?: string | null;
-  dias_abierto?: number | null; proxima_accion?: string | null;
+  dias_abierto?: number | null; proxima_accion?: string | null; asignado_email?: string | null;
   cliente_nombre?: string | null; cliente_email?: string | null; cliente_documento?: string | null; cliente_telefono?: string | null;
   factura_es_mostrador?: boolean | null; factura_ns_cliente?: string | null; factura_ns_numero?: string | null;
   pedido_original?: string | number | null; pedido_original_shopify_id?: string | number | null;

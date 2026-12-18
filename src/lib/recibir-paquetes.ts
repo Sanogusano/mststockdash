@@ -1,0 +1,89 @@
+/** Reglas puras de "Recibir paquetes" y de la revisión de contenido de Cambios y Garantías. */
+export const FORMATOS_ESCANER = ["CODE_128", "CODE_39", "ITF", "QR_CODE"] as const;
+export const ACCION_REVISAR = "Revisar contenido";
+export const ACCION_NOVEDAD = "Novedad en el contenido";
+
+export type Resultado = "ok" | "defecto" | "no_llego";
+export const RESULTADOS: { key: Resultado; label: string }[] = [
+  { key: "ok", label: "✓ Llegó bien" },
+  { key: "defecto", label: "Defecto" },
+  { key: "no_llego", label: "No llegó" },
+];
+
+export type PrendaResumen = {
+  producto_id: string; sku?: string | null; nombre?: string | null; motivo?: string | null; grupo?: string | null;
+  comentario?: string | null; revision?: { resultado?: string | null; comentario?: string | null } | null;
+};
+export type Recepcion = { estado?: string | null; notas?: string | null; asignado_email?: string | null; escaneado_en?: string | null };
+export type ResumenTicket = {
+  ticket_id: string; ticket?: string | null; cliente?: string | null; telefono?: string | null; pedido?: string | number | null;
+  guia?: string | null; url_reverso?: string | null; nc_ns_numero?: string | null;
+  recepcion?: Recepcion | null; prendas?: PrendaResumen[] | null;
+};
+export type RespuestaRecibir = {
+  ok?: boolean | null; motivo?: string | null; mensaje?: string | null; puede_forzar?: boolean | null;
+  caso?: ResumenTicket | null; tickets?: ResumenTicket[] | null;
+};
+export type RespuestaRevision = { ok?: boolean | null; estado?: string | null; mensaje?: string | null; caso?: ResumenTicket | null };
+export type Marca = { resultado: Resultado | null; comentario: string };
+export type Marcas = Record<string, Marca>;
+
+const esResultado = (v: unknown): v is Resultado => v === "ok" || v === "defecto" || v === "no_llego";
+const sinTildes = (v: unknown) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** Marcas de partida: la revisión ya guardada de cada prenda sale preseleccionada. */
+export function marcasIniciales(prendas: PrendaResumen[] | null | undefined): Marcas {
+  const m: Marcas = {};
+  (prendas ?? []).forEach((p) => {
+    m[p.producto_id] = { resultado: esResultado(p.revision?.resultado) ? p.revision!.resultado as Resultado : null, comentario: p.revision?.comentario ?? "" };
+  });
+  return m;
+}
+
+/** Aviso "Diferente a lo que reportó el cliente": garantía que llegó bien, o talla que llegó con defecto. */
+export function difiereDelCliente(grupo: string | null | undefined, resultado: Resultado | null): boolean {
+  const g = sinTildes(grupo);
+  return (g.includes("garant") && resultado === "ok") || (g.includes("talla") && resultado === "defecto");
+}
+
+/** El comentario de la prenda es obligatorio si es "Defecto" o "No llegó". */
+export const comentarioObligatorio = (r: Resultado | null) => r === "defecto" || r === "no_llego";
+
+/** Guardar exige resultado en todas las prendas y comentario donde es obligatorio. */
+export function puedeGuardarRevision(prendas: PrendaResumen[] | null | undefined, marcas: Marcas): boolean {
+  const lista = prendas ?? [];
+  return lista.length > 0 && lista.every((p) => {
+    const m = marcas[p.producto_id];
+    return !!m?.resultado && (!comentarioObligatorio(m.resultado) || m.comentario.trim() !== "");
+  });
+}
+
+export function cuerpoRevision(ticketId: string, prendas: PrendaResumen[] | null | undefined, marcas: Marcas, notas: string) {
+  return {
+    p_ticket_id: ticketId,
+    p_prendas: (prendas ?? []).map((p) => ({
+      producto_id: p.producto_id, resultado: marcas[p.producto_id]?.resultado ?? null, comentario: marcas[p.producto_id]?.comentario.trim() ?? "",
+    })),
+    p_notas: notas.trim() || null,
+  };
+}
+
+const ESTADOS: Record<string, string> = { revisar_contenido: "Revisar contenido", contenido_ok: "Contenido OK", novedad: "Novedad" };
+export const etiquetaRecepcion = (e: string | null | undefined) => ESTADOS[e ?? ""] ?? (e || "—");
+export function claseRecepcion(e: string | null | undefined): string {
+  if (e === "contenido_ok") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+  if (e === "novedad") return "bg-red-100 text-red-800 border-red-200";
+  return "bg-amber-100 text-amber-800 border-amber-200";
+}
+
+/** "Asignado a": solo el nombre antes de la @. */
+export const nombreAsignado = (email: string | null | undefined) => String(email ?? "").split("@")[0].trim();
+export const esMiCaso = (asignado: string | null | undefined, correo: string | null | undefined) =>
+  !!asignado && !!correo && asignado.trim().toLowerCase() === correo.trim().toLowerCase();
+
+/** Fecha y hora de escaneo en Bogotá: dd/mm/aaaa hh:mm. */
+export function horaEscaneo(s: string | null | undefined): string {
+  const d = s ? new Date(s) : null;
+  if (!d || isNaN(d.getTime())) return "—";
+  return d.toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "");
+}

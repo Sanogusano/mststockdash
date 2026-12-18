@@ -12,7 +12,7 @@ import { fmtCOP } from "@/lib/finanzas-format";
 import { fechaCorta, type Caso } from "@/lib/casos-cambios";
 import {
   AVISO_PARCIAL, avisosDe, bodegaHistorial, bodegaNota, claseBodega, erroresDe, estadoHistorial, invocarNotaCredito, notasDe,
-  numerosCreados, puedeConfirmar, puedeGenerarNotaCredito, tituloNota, type NotaCreada, type RespuestaNC,
+  numerosCreados, puedeConfirmar, puedeGenerarNotaCredito, rolPuedeNotaCredito, tituloNota, type NotaCreada, type RespuestaNC,
 } from "@/lib/nota-credito-reverso";
 import { errMsg } from "./useParamsUrl";
 
@@ -20,7 +20,9 @@ const claveHistorial = (ticketId: string) => ["reverso-nc-creadas", ticketId];
 const etiqueta = "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
 
 /** Botón "Generar nota crédito" con vista previa y confirmación. No se pinta si el rol o la próxima acción no aplican. */
-export function GenerarNotaCredito({ caso }: { caso: Caso }) {
+type CasoNC = Pick<Caso, "ticket_id" | "ticket" | "pedido_original" | "proxima_accion">;
+/** Con "siempre" (revisión con contenido OK) basta el rol; si no, también se exige la próxima acción de nota crédito. */
+export function GenerarNotaCredito({ caso, siempre = false }: { caso: CasoNC; siempre?: boolean }) {
   const { role } = useUserRole();
   const qc = useQueryClient();
   const [vista, setVista] = useState<RespuestaNC | null>(null);
@@ -30,7 +32,7 @@ export function GenerarNotaCredito({ caso }: { caso: Caso }) {
   const [fallo, setFallo] = useState<RespuestaNC | null>(null);
   const enCurso = useRef(false);
 
-  if (!puedeGenerarNotaCredito(role, caso.proxima_accion)) return null;
+  if (siempre ? !rolPuedeNotaCredito(role) : !puedeGenerarNotaCredito(role, caso.proxima_accion)) return null;
 
   const abrir = async () => {
     if (enCurso.current) return;
@@ -67,6 +69,7 @@ export function GenerarNotaCredito({ caso }: { caso: Caso }) {
       toast.success(nums.length ? `Nota crédito creada en NetSuite: ${nums.join(", ")}` : "Nota crédito creada en NetSuite");
       setVista(null);
       qc.invalidateQueries({ queryKey: ["casos-cambios-garantias"] });
+      qc.invalidateQueries({ queryKey: ["mis-paquetes"] });
       return;
     }
     setRevisado(false);

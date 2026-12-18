@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Radio, ShoppingBag, ShoppingCart } from "lucide-react";
+import { Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -147,6 +147,7 @@ const ecommerceItems: NavItem[] = [
   { title: "Ordenes de Venta NS", url: "/ecommerce/integracion-netsuite", icon: Database, description: "Pedidos sin SO y SO de cancelados", module: "ecommerce.precios", action: "view" },
   { title: "Precios Ecommerce", url: "/ecommerce/precios", icon: Tags, description: "Monitor de precios y descuentos", module: "ecommerce.precios", action: "view" },
   { title: "Cambios y Garantías", url: "/ecommerce/cambios-garantias", icon: RefreshCw, description: "Monitor de cambios, tallas y garantías", module: "ecommerce.precios", action: "view" },
+  { title: "Recibir paquetes", url: "/ecommerce/recibir-paquetes", icon: ScanLine, description: "Escanear guías de cambios", module: "ecommerce.precios", action: "view" },
   { title: "Reporte de Rebajas", url: "/reporte-rebajas", icon: Tag, description: "Productos con precio rebajado", module: "ecommerce.precios", action: "view" },
   { title: "Salud de Publicación", url: "/salud-publicacion", icon: Globe, description: "Diagnóstico del canal online", module: "ecommerce.precios", action: "view" },
 ];

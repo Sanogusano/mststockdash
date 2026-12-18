@@ -20,6 +20,7 @@ export type NotaCreada = {
   valor: number | null; error: string | null; creado_por_email: string | null; creado_en: string | null;
 };
 
+export const rolPuedeNotaCredito = (role: string | null | undefined) => ROLES_NOTA_CREDITO.includes(role ?? "");
 /** El botón solo aparece en las dos próximas acciones de nota crédito y para admin, finanzas o personal shopper. */
 export const puedeGenerarNotaCredito = (role: string | null | undefined, proximaAccion: string | null | undefined) =>
   ROLES_NOTA_CREDITO.includes(role ?? "") && ACCIONES_NOTA_CREDITO.includes((proximaAccion ?? "").trim());

@@ -1,0 +1,276 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(), invoke: vi.fn(), tabla: vi.fn(), filtro: vi.fn(), role: "personal_shopper",
+  lector: { start: vi.fn(), stop: vi.fn(), clear: vi.fn(), opciones: null as unknown, isScanning: true },
+}));
+vi.mock("@/integrations/supabase/client", () => {
+  const consulta = (t: string) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "order", "limit"]) q[m] = () => q;
+    q.eq = (c: string, v: string) => { mocks.filtro(t, c, v); return q; };
+    q.in = (c: string, v: string[]) => { mocks.filtro(t, c, v); return q; };
+    q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(mocks.tabla(t)).then(ok, ko);
+    return q;
+  };
+  return { supabase: { rpc: mocks.rpc, functions: { invoke: mocks.invoke }, from: consulta } };
+});
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co" } }, loading: false }) }));
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: false, loading: false }) }));
+vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
+vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
+vi.mock("html5-qrcode", () => ({
+  Html5QrcodeSupportedFormats: { QR_CODE: 0, CODE_39: 4, CODE_128: 5, ITF: 8 },
+  Html5Qrcode: class {
+    isScanning = true;
+    constructor(_id: string, o: unknown) { mocks.lector.opciones = o; }
+    start(...a: unknown[]) { return mocks.lector.start(...a); }
+    stop() { this.isScanning = false; return mocks.lector.stop(); }
+    clear() { mocks.lector.clear(); }
+  },
+}));
+import RecibirPaquetesPage from "@/pages/ecommerce/RecibirPaquetes";
+import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";
+import { comentarioObligatorio, cuerpoRevision, difiereDelCliente, marcasIniciales, nombreAsignado, puedeGuardarRevision } from "@/lib/recibir-paquetes";
+
+const prendas = [
+  { producto_id: "p1", nombre: "SHORT NEGRO M", motivo: "Cambio de talla", grupo: "Talla", comentario: "Me quedó grande", revision: null },
+  { producto_id: "p2", nombre: "CAMISA BLANCA", motivo: "Defecto de fábrica", grupo: "Garantía (defecto)", comentario: null, revision: null },
+];
+const caso = { ticket_id: "t1", ticket: "#R1400", cliente: "Ana Gómez", pedido: "1270000", recepcion: { estado: "revisar_contenido", notas: null }, prendas };
+const recibido = { ok: true, mensaje: "Paquete recibido.", caso };
+let respuestas: Record<string, unknown>;
+
+const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const pintar = (ruta = "/ecommerce/recibir-paquetes") => render(
+  <QueryClientProvider client={cliente()}><MemoryRouter initialEntries={[ruta]}><RecibirPaquetesPage /></MemoryRouter></QueryClientProvider>,
+);
+const llamadas = (fn: string) => mocks.rpc.mock.calls.filter((c) => c[0] === fn).map((c) => c[1]);
+const digitar = (texto: string) => {
+  fireEvent.change(screen.getByLabelText("¿No lee? Digita la guía o el #R del ticket"), { target: { value: texto } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+};
+
+beforeEach(() => {
+  mocks.role = "personal_shopper";
+  respuestas = { recibir_paquete: recibido, reverso_resumen_ticket: caso, revisar_contenido: { ok: true, estado: "contenido_ok", caso } };
+  mocks.rpc.mockReset().mockImplementation(async (fn: string) => ({ data: respuestas[fn], error: null }));
+  mocks.invoke.mockReset();
+  mocks.filtro.mockReset();
+  mocks.tabla.mockReset().mockResolvedValue({ data: [], error: null });
+  mocks.lector.start.mockReset().mockResolvedValue(undefined);
+  mocks.lector.stop.mockReset().mockResolvedValue(undefined);
+  mocks.lector.clear.mockReset();
+  Object.defineProperty(navigator, "vibrate", { value: vi.fn(), configurable: true });
+});
+afterEach(cleanup);
+
+describe("reglas de revisión", () => {
+  it("avisa cuando el resultado difiere de lo que reportó el cliente", () => {
+    expect(difiereDelCliente("Garantía (defecto)", "ok")).toBe(true);
+    expect(difiereDelCliente("Talla", "defecto")).toBe(true);
+    expect(difiereDelCliente("Garantía (defecto)", "defecto")).toBe(false);
+    expect(difiereDelCliente("Talla", "ok")).toBe(false);
+    expect(difiereDelCliente("Talla", "no_llego")).toBe(false);
+  });
+  it("el comentario es obligatorio en Defecto y No llegó, y guardar exige todas las prendas", () => {
+    expect(comentarioObligatorio("ok")).toBe(false);
+    expect(comentarioObligatorio("defecto")).toBe(true);
+    expect(comentarioObligatorio("no_llego")).toBe(true);
+    const m = marcasIniciales(prendas);
+    expect(puedeGuardarRevision(prendas, m)).toBe(false);
+    m.p1 = { resultado: "ok", comentario: "" };
+    expect(puedeGuardarRevision(prendas, m)).toBe(false);
+    m.p2 = { resultado: "no_llego", comentario: " " };
+    expect(puedeGuardarRevision(prendas, m)).toBe(false);
+    m.p2 = { resultado: "no_llego", comentario: "No venía" };
+    expect(puedeGuardarRevision(prendas, m)).toBe(true);
+    expect(cuerpoRevision("t1", prendas, m, " ")).toEqual({ p_ticket_id: "t1", p_notas: null,
+      p_prendas: [{ producto_id: "p1", resultado: "ok", comentario: "" }, { producto_id: "p2", resultado: "no_llego", comentario: "No venía" }] });
+  });
+  it("preselecciona la revisión guardada y muestra el nombre antes de la @", () => {
+    expect(marcasIniciales([{ producto_id: "p1", revision: { resultado: "defecto", comentario: "Roto" } }]).p1).toEqual({ resultado: "defecto", comentario: "Roto" });
+    expect(nombreAsignado("ana.gomez@monastery.co")).toBe("ana.gomez");
+  });
+});
+
+it("escanea con la cámara trasera y los cuatro formatos; al leer vibra, detiene la cámara y recibe el paquete", async () => {
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  await waitFor(() => expect(mocks.lector.start).toHaveBeenCalled());
+  expect(mocks.lector.opciones).toMatchObject({ formatsToSupport: [5, 4, 8, 0] });
+  const [camara, , alLeer] = mocks.lector.start.mock.calls[0];
+  expect(camara).toEqual({ facingMode: "environment" });
+  await alLeer("7001234567");
+  await alLeer("7001234567");
+  expect(navigator.vibrate).toHaveBeenCalledWith(100);
+  expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
+  expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "7001234567" }]);
+});
+
+it("digitando la guía muestra la tarjeta verde con ticket, cliente, pedido y prendas esperadas", async () => {
+  pintar();
+  digitar(" #R1400 ");
+  const tarjeta = await screen.findByTestId("resultado-paquete");
+  expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "#R1400" }]);
+  expect(within(tarjeta).getByText("#R1400")).toBeInTheDocument();
+  expect(within(tarjeta).getByText("Ana Gómez")).toBeInTheDocument();
+  expect(within(tarjeta).getByText("Pedido #1270000")).toBeInTheDocument();
+  expect(within(tarjeta).getByText("SHORT NEGRO M")).toBeInTheDocument();
+  expect(within(tarjeta).getByText(/Me quedó grande/)).toBeInTheDocument();
+  expect(within(tarjeta).getByRole("button", { name: "Escanear otro" })).toBeInTheDocument();
+  fireEvent.click(within(tarjeta).getByRole("button", { name: "Revisar contenido ahora" }));
+  expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
+  expect(llamadas("reverso_resumen_ticket")).toEqual([{ p_ticket_id: "t1" }]);
+});
+
+it("ya recibido: tarjeta ámbar con Ver caso que abre la revisión si está por revisar", async () => {
+  respuestas.recibir_paquete = { ok: false, motivo: "ya_recibido", mensaje: "Este paquete ya lo recibió ana@monastery.co el 17/12/2026 10:00", caso };
+  pintar();
+  digitar("700");
+  const tarjeta = await screen.findByTestId("resultado-paquete");
+  expect(within(tarjeta).getByText(/ya lo recibió ana@monastery.co/)).toBeInTheDocument();
+  fireEvent.click(within(tarjeta).getByRole("button", { name: "Ver caso" }));
+  expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
+});
+
+it("ya recibido y ya revisado: Ver caso lleva al caso en Cambios y Garantías", async () => {
+  respuestas.recibir_paquete = { ok: false, motivo: "ya_recibido", mensaje: "Ya recibido", caso: { ...caso, recepcion: { estado: "contenido_ok" } } };
+  pintar();
+  digitar("700");
+  expect(await screen.findByRole("link", { name: "Ver caso" })).toHaveAttribute("href", "/ecommerce/cambios-garantias?caso=t1");
+});
+
+it("rechazado: Recibir de todos modos vuelve a llamar con p_forzar y Cancelar quita la tarjeta", async () => {
+  respuestas.recibir_paquete = { ok: false, motivo: "rechazado", puede_forzar: true, mensaje: "El ticket #R1400 está rechazado. ¿Recibir de todos modos?", caso };
+  pintar();
+  digitar("700");
+  fireEvent.click(await screen.findByRole("button", { name: "Recibir de todos modos" }));
+  await waitFor(() => expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "700" }, { p_codigo: "700", p_forzar: true }]));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByTestId("resultado-paquete")).not.toBeInTheDocument());
+});
+
+it("no encontrada y sin permiso muestran el mensaje; varios lista los tickets para elegir", async () => {
+  respuestas.recibir_paquete = { ok: false, motivo: "no_encontrada", mensaje: "La guía 999 no corresponde a ningún cambio." };
+  pintar();
+  digitar("999");
+  expect(await screen.findByRole("alert")).toHaveTextContent("La guía 999 no corresponde a ningún cambio.");
+  respuestas.recibir_paquete = { ok: false, motivo: "varios", mensaje: "El código coincide con varios tickets", tickets: [caso, { ticket_id: "t2", ticket: "#R1500", cliente: "Luis Mora", pedido: "1280000" }] };
+  digitar("700");
+  fireEvent.click(await screen.findByRole("button", { name: /#R1500/ }));
+  await waitFor(() => expect(llamadas("recibir_paquete").at(-1)).toEqual({ p_codigo: "#R1500" }));
+});
+
+it("la revisión exige resultado y comentario, avisa diferencias, guarda y ofrece la nota crédito con contenido OK", async () => {
+  pintar("/ecommerce/recibir-paquetes?revisar=t1");
+  const panel = await screen.findByRole("dialog", { name: "Revisar contenido" });
+  const [short, camisa] = await within(panel).findAllByTestId("prenda-revision");
+  const guardar = within(panel).getByRole("button", { name: "Guardar revisión" });
+  expect(guardar).toBeDisabled();
+  expect(within(short).getByText(/Me quedó grande/)).toBeInTheDocument();
+  fireEvent.click(within(short).getByRole("button", { name: "Defecto" }));
+  expect(within(short).getByText("Diferente a lo que reportó el cliente")).toBeInTheDocument();
+  fireEvent.click(within(camisa).getByRole("button", { name: "✓ Llegó bien" }));
+  expect(within(camisa).getByText("Diferente a lo que reportó el cliente")).toBeInTheDocument();
+  expect(guardar).toBeDisabled();
+  fireEvent.change(within(short).getByLabelText("Comentario de SHORT NEGRO M"), { target: { value: "Costura abierta" } });
+  fireEvent.change(within(panel).getByLabelText("Nota general"), { target: { value: "Caja abierta" } });
+  expect(guardar).toBeEnabled();
+  fireEvent.click(guardar);
+  expect(await within(panel).findByText("Contenido OK. Ya se puede generar la nota crédito")).toBeInTheDocument();
+  expect(llamadas("revisar_contenido")).toEqual([{ p_ticket_id: "t1", p_notas: "Caja abierta",
+    p_prendas: [{ producto_id: "p1", resultado: "defecto", comentario: "Costura abierta" }, { producto_id: "p2", resultado: "ok", comentario: "" }] }]);
+  expect(within(panel).getByRole("button", { name: "Generar nota crédito" })).toBeInTheDocument();
+});
+
+it("con novedad no ofrece nota crédito, y otros roles tampoco la ven con contenido OK", async () => {
+  respuestas.reverso_resumen_ticket = { ...caso, prendas: prendas.map((p) => ({ ...p, revision: { resultado: "ok", comentario: null } })) };
+  respuestas.revisar_contenido = { ok: true, estado: "novedad", caso };
+  pintar("/ecommerce/recibir-paquetes?revisar=t1");
+  const panel = await screen.findByRole("dialog", { name: "Revisar contenido" });
+  const [short] = await within(panel).findAllByTestId("prenda-revision");
+  expect(within(short).getByRole("button", { name: "✓ Llegó bien" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(within(short).getByRole("button", { name: "No llegó" }));
+  fireEvent.change(within(short).getByLabelText("Comentario de SHORT NEGRO M"), { target: { value: "No venía" } });
+  fireEvent.click(within(panel).getByRole("button", { name: "Guardar revisión" }));
+  expect(await within(panel).findByText("Caso con novedad: una o más prendas no llegaron. No se puede generar la nota crédito.")).toBeInTheDocument();
+  expect(within(panel).queryByRole("button", { name: "Generar nota crédito" })).not.toBeInTheDocument();
+  cleanup();
+  mocks.role = "tienda";
+  respuestas.reverso_resumen_ticket = { ...caso, recepcion: { estado: "contenido_ok" } };
+  pintar("/ecommerce/recibir-paquetes?revisar=t1");
+  expect(await screen.findByText("Contenido OK. Ya se puede generar la nota crédito")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Generar nota crédito" })).not.toBeInTheDocument();
+});
+
+it("si la revisión responde ok = false muestra el mensaje", async () => {
+  respuestas.reverso_resumen_ticket = { ...caso, prendas: prendas.map((p) => ({ ...p, revision: { resultado: "ok", comentario: null } })) };
+  respuestas.revisar_contenido = { ok: false, mensaje: "Ya se generó la nota crédito; la revisión no se puede cambiar" };
+  pintar("/ecommerce/recibir-paquetes?revisar=t1");
+  const panel = await screen.findByRole("dialog", { name: "Revisar contenido" });
+  fireEvent.click(await within(panel).findByRole("button", { name: "Guardar revisión" }));
+  expect(await within(panel).findByRole("alert")).toHaveTextContent("Ya se generó la nota crédito; la revisión no se puede cambiar");
+});
+
+it("Mis paquetes lista los del usuario con ticket, cliente, hora y estado, y abre la revisión", async () => {
+  mocks.tabla.mockImplementation(async (t: string) => t === "reverso_recepciones"
+    ? { data: [{ ticket_id: "t1", estado: "novedad", escaneado_en: "2026-12-18T15:30:00+00:00" }], error: null }
+    : { data: [{ ticket_id: "t1", referencia: "#R1400", cliente_nombre: "Ana Gómez" }], error: null });
+  pintar();
+  const fila = await screen.findByRole("button", { name: /#R1400 · Ana Gómez/ });
+  expect(mocks.filtro).toHaveBeenCalledWith("reverso_recepciones", "asignado_a", "u1");
+  expect(mocks.filtro).toHaveBeenCalledWith("reverso_tickets", "ticket_id", ["t1"]);
+  expect(within(fila).getByText("18/12/2026 10:30")).toBeInTheDocument();
+  expect(within(fila).getByText("Novedad")).toBeInTheDocument();
+  fireEvent.click(fila);
+  expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
+});
+
+describe("pestaña Casos", () => {
+  const base = { bandeja: "por_atender", clase: "Talla", dias_abierto: 3, linea_tiempo: [{ paso: "Contenido revisado", hecho: false, dato: null, fecha: null }], prendas: [] };
+  const casos = [
+    { ...base, ticket_id: "t1", ticket: "#R1", cliente_nombre: "Ana Gómez", proxima_accion: "Revisar contenido", asignado_email: "Ana@monastery.co" },
+    { ...base, ticket_id: "t2", ticket: "#R2", cliente_nombre: "Luis Mora", proxima_accion: "Novedad en el contenido", asignado_email: "otro@monastery.co" },
+    { ...base, ticket_id: "t3", ticket: "#R3", cliente_nombre: "Sara Ruiz", proxima_accion: "Generar nota crédito", asignado_email: null },
+  ];
+  const pintarCasos = (ruta = "/ecommerce/cambios-garantias") => {
+    respuestas.casos_cambios_garantias = casos;
+    return render(<QueryClientProvider client={cliente()}><MemoryRouter initialEntries={[ruta]}><CasosTab /></MemoryRouter></QueryClientProvider>);
+  };
+
+  it("muestra Asignado a con el nombre antes de la @, la novedad en rojo y filtra Mis casos", async () => {
+    pintarCasos();
+    const novedad = await screen.findByText("Novedad en el contenido");
+    expect(novedad.className).toContain("text-red-600");
+    expect(screen.getByText("Revisar contenido").className).not.toContain("text-red-600");
+    expect(screen.getAllByTestId("asignado-a").map((e) => e.textContent)).toEqual(["Asignado a Ana", "Asignado a otro", "—"]);
+    expect(screen.getByRole("button", { name: /Por atender\s*3/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mis casos" }));
+    await waitFor(() => expect(screen.queryByText("Luis Mora")).not.toBeInTheDocument());
+    expect(screen.getByText("Ana Gómez")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Por atender\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mis casos" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("el panel muestra el paso Contenido revisado y el botón Revisar contenido abre la misma revisión", async () => {
+    pintarCasos("/ecommerce/cambios-garantias?caso=t1");
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByText("Contenido revisado")).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "Revisar contenido" }));
+    expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
+    expect(llamadas("reverso_resumen_ticket")).toEqual([{ p_ticket_id: "t1" }]);
+  });
+
+  it("el botón Revisar contenido no sale en otras próximas acciones", async () => {
+    pintarCasos("/ecommerce/cambios-garantias?caso=t3");
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByText("Contenido revisado");
+    expect(within(panel).queryByRole("button", { name: "Revisar contenido" })).not.toBeInTheDocument();
+  });
+});
