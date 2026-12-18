@@ -963,6 +963,7 @@ export type Database = {
           creado_en: string
           creado_por: string | null
           expira_en: string
+          location_id: string | null
           product_ids: string[]
           slug: string
           stock_origen: string
@@ -977,6 +978,7 @@ export type Database = {
           creado_en?: string
           creado_por?: string | null
           expira_en?: string
+          location_id?: string | null
           product_ids: string[]
           slug: string
           stock_origen?: string
@@ -990,6 +992,7 @@ export type Database = {
           creado_en?: string
           creado_por?: string | null
           expira_en?: string
+          location_id?: string | null
           product_ids?: string[]
           slug?: string
           stock_origen?: string
@@ -1188,6 +1191,37 @@ export type Database = {
           disponible?: number
           en_mano?: number
           item_id?: number | null
+          sku?: string
+        }
+        Relationships: []
+      }
+      catalogo_stock_tienda: {
+        Row: {
+          actualizado_en: string
+          comprometido: number
+          disponible: number
+          en_mano: number
+          item_id: number | null
+          location_id: string
+          sku: string
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          comprometido?: number
+          disponible?: number
+          en_mano?: number
+          item_id?: number | null
+          location_id: string
+          sku: string
+        }
+        Update: {
+          actualizado_en?: string
+          comprometido?: number
+          disponible?: number
+          en_mano?: number
+          item_id?: number | null
+          location_id?: string
           sku?: string
         }
         Relationships: []
@@ -8611,6 +8645,10 @@ export type Database = {
           unidades: number
           venta: number
         }[]
+      }
+      marcar_clave_cambiada: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       marcar_pedido_ajustado: {
         Args: { p_nota?: string; p_pedido: string; p_tranid: string }
