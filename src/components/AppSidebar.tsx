@@ -99,8 +99,7 @@ const catalogoItem: NavItem = { title: "Catálogo", url: "/catalogo", icon: Layo
 const catalogoPedidosItem: NavItem = { title: "Pedidos de catálogo", url: "/catalogo/pedidos", icon: ShoppingBag, description: "Pedidos de clientes desde catálogos", module: "comercial.catalogo", action: "view" };
 const catalogoCarritosItem: NavItem = { title: "Carritos abandonados", url: "/catalogo/carritos", icon: ShoppingCart, description: "Carritos de clientes que no enviaron el pedido", module: "comercial.catalogo", action: "view" };
 const catalogoSubItems: NavItem[] = [{ ...catalogoItem, title: "Catálogos" }, catalogoPedidosItem, catalogoCarritosItem];
-const catalogoShowroomItem: NavItem = { title: "Catálogo Showroom", url: "/catalogo-showroom", icon: Store, description: "Precios e inventario de Showroom", module: "comercial.catalogo", action: "view" };
-const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem, catalogoShowroomItem];
+const herramientasItems: NavItem[] = [bundleConstructionItem, reporteRebajasItem, insumosItem, catalogoItem];
 
 const alertasDistribucionItem: NavItem = {
   title: "Alertas de distribución",

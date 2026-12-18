@@ -39,7 +39,6 @@ import AsignacionTiendaPage from "./pages/AsignacionTienda";
 import RendimientoVendedoresPage from "./pages/RendimientoVendedores";
 import DescuentosTiendasPage from "./pages/DescuentosTiendas";
 import CatalogoPage from "./pages/Catalogo";
-import CatalogoShowroomPage from "./pages/CatalogoShowroom";
 import CatalogoPublicoPage from "./pages/CatalogoPublico";
 import CatalogoPedidosPage from "./pages/CatalogoPedidos";
 import CatalogoCarritosPage from "./pages/CatalogoCarritos";
@@ -148,7 +147,7 @@ const App = () => (
             <Route path="/catalogo/pedidos" element={<CatalogoPedidosPage />} />
             <Route path="/catalogo/carritos" element={<CatalogoCarritosPage />} />
           </Route>
-          <Route path="/catalogo-showroom" element={<Guard module="comercial.catalogo" action="view"><CatalogoShowroomPage /></Guard>} />
+          <Route path="/catalogo-showroom" element={<Navigate to="/crm-tiendas?tab=catalogo" replace />} />
           <Route path="/ventas-vivo" element={<ProtectedRoute><BfLivePage /></ProtectedRoute>} />
           <Route path="/bf-live" element={<Navigate to="/ventas-vivo" replace />} />
           <Route path="/rendimiento-vendedores" element={<Guard module="dashboards.rendimiento_vendedores" action="view"><RendimientoVendedoresPage /></Guard>} />
