@@ -367,9 +367,6 @@ export function AppSidebar() {
               {/* 4 - Mayoristas */}
               {can(mayoristasItem.module, mayoristasItem.action) && renderItem(mayoristasItem)}
 
-              {/* CRM Tiendas: sección propia */}
-              {can(crmTiendasItem.module, crmTiendasItem.action) && renderItem(crmTiendasItem)}
-
               {/* 5 - PRODUCTO */}
               {(visibleProducto.length > 0 || visibleZoom.length > 0 || visibleProductoBottom.length > 0) && (
                 <>
@@ -470,6 +467,9 @@ export function AppSidebar() {
                   {ecommerceOpen && visibleEcommerce.map((item) => renderItem(item, true))}
                 </>
               )}
+
+              {/* CRM Tiendas: sección propia */}
+              {can(crmTiendasItem.module, crmTiendasItem.action) && renderItem(crmTiendasItem)}
 
               {/* 7 - HERRAMIENTAS */}
               {(visibleHerramientas.length > 0 || visibleLogistica.length > 0) && (
