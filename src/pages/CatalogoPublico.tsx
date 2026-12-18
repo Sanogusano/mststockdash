@@ -32,7 +32,7 @@ type Prod = {
   product_id: string; nombre: string; color: string | null; color_hex?: string | null; imagen: string | null; precio: number; precio_antes: number | null;
   pct_descuento: number | null; categoria?: string | null; genero?: string | null; disponible: number; agotado: boolean; ultimas_unidades: boolean; vendidas_24h: number; vendidas_7d: number; tallas: Talla[];
 };
-type Resp = { estado: "activo" | "vencido" | "no_existe"; titulo?: string; expira_en?: string; whatsapp?: string; productos?: Prod[]; total?: number; agotados?: number };
+type Resp = { estado: "activo" | "vencido" | "no_existe"; titulo?: string; expira_en?: string; whatsapp?: string; stock_origen?: string | null; productos?: Prod[]; total?: number; agotados?: number };
 
 const WEB = "https://monasterycouture.com";
 const waUrl = (num: string | undefined, txt: string) => `https://wa.me/${waNumero(num)}?text=${encodeURIComponent(txt)}`;
@@ -200,6 +200,11 @@ export default function CatalogoPublicoPage() {
       <div className={cn("sticky top-0 z-10 px-3 py-2 text-center text-sm font-medium", ms < 6 * 3600e3 ? "bg-destructive text-destructive-foreground" : "bg-foreground text-background")}>
         Este catálogo vence en {restante(ms)}
       </div>
+      {d.stock_origen === "showroom" && (
+        <p className="border-b border-border bg-muted px-3 py-2.5 text-center text-sm font-medium text-foreground">
+          Disponible en Showroom Monastery · Aparta y recoge en tienda
+        </p>
+      )}
       <div className="mx-auto max-w-xl px-3 pb-10">
         {d.titulo && <h1 className="mb-3 text-center text-base font-semibold">{d.titulo}</h1>}
         {dest?.nombre && <p className="mb-3 text-center text-sm text-muted-foreground">Hola {dest.nombre}, esta selección es para ti</p>}

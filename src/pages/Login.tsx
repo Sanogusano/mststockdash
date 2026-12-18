@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEffect } from "react";
+import { rutaInicial } from "@/lib/crm-tiendas";
 import monasteryLogo from "@/assets/monastery-logo-white.jpg";
 
 export default function LoginPage() {
@@ -19,7 +20,7 @@ export default function LoginPage() {
   const { session } = useAuth();
 
   useEffect(() => {
-    if (session) navigate("/", { replace: true });
+    if (session) navigate(rutaInicial(session.user?.app_metadata?.role), { replace: true });
   }, [session, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {

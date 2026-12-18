@@ -1,8 +1,10 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { rutaForzada } from "@/lib/crm-tiendas";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth();
+  const { pathname } = useLocation();
 
   if (loading) {
     return (
@@ -19,5 +21,17 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  // El rol crm_tienda solo puede estar en CRM Tiendas, sin importar la ruta que escriba.
+  const destino = rutaForzada(session.user?.app_metadata?.role, pathname);
+  if (destino) return <Navigate to={destino} replace />;
+
   return <>{children}</>;
+}
+
+/** Para rutas sin sesión obligatoria (página no encontrada): también devuelve a crm_tienda a su módulo. */
+export function RedirigeCrmTienda({ children }: { children: React.ReactNode }) {
+  const { session } = useAuth();
+  const { pathname } = useLocation();
+  const destino = rutaForzada(session?.user?.app_metadata?.role, pathname);
+  return destino ? <Navigate to={destino} replace /> : <>{children}</>;
 }

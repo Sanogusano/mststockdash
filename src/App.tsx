@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ProtectedRoute, RedirigeCrmTienda } from "@/components/ProtectedRoute";
 import { RequirePermission } from "@/components/RequirePermission";
 import Index from "./pages/Index";
 import MayoristasPage from "./pages/Mayoristas";
@@ -69,6 +69,8 @@ import PreciosEcommercePage from "./pages/ecommerce/PreciosEcommercePage";
 import CambiosGarantiasPage from "./pages/ecommerce/CambiosGarantias";
 import RecibirPaquetesPage from "./pages/ecommerce/RecibirPaquetes";
 import { RequireRole } from "@/components/RequireRole";
+import CrmTiendasPage from "./pages/CrmTiendas";
+import { ROLES_CRM } from "@/lib/crm-tiendas";
 import ConfiguracionEstadoSistemaPage from "./pages/ConfiguracionEstadoSistema";
 // import { AlertaCriticaBanner } from "@/components/AlertaCriticaBanner"; // Desactivado durante Black Friday; se reactiva después
 import ReporteFacturacionPage from "./pages/finanzas/ReporteFacturacionPage";
@@ -155,6 +157,9 @@ const App = () => (
           <Route path="/accionables" element={<Guard module="dashboards.centro_accion" action="view"><GestionComercialPage /></Guard>} />
           <Route path="/rendimiento-red" element={<Guard module="dashboards.rendimiento_red" action="view"><RendimientoRedPage /></Guard>} />
 
+          {/* ===== CRM Tiendas (sección propia) ===== */}
+          <Route path="/crm-tiendas" element={<ProtectedRoute><RequireRole roles={ROLES_CRM}><CrmTiendasPage /></RequireRole></ProtectedRoute>} />
+
           {/* ===== Gestión E-commerce ===== */}
           <Route path="/reserva-showroom" element={<Guard module="operaciones.reserva_showroom" action="view"><ReservaShowroomPage /></Guard>} />
           <Route path="/gestion-ecommerce/salidas-guayabal" element={<ProtectedRoute><RequireRole roles={["admin", "finanzas", "gerencia", "logistica"]}><SalidasGuayabalPage /></RequireRole></ProtectedRoute>} />
@@ -184,7 +189,7 @@ const App = () => (
 
           <Route path="/configuracion/estado-sistema" element={<ProtectedRoute><ConfiguracionEstadoSistemaPage /></ProtectedRoute>} />
 
-          <Route path="*" element={<NotFound />} />
+          <Route path="*" element={<RedirigeCrmTienda><NotFound /></RedirigeCrmTienda>} />
         </Routes>
       </BrowserRouter>
     </TooltipProvider>

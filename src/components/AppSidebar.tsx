@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
-import { Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
+import { MessagesSquare, Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
+import { ROL_CRM_TIENDA, RUTA_CRM } from "@/lib/crm-tiendas";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -36,6 +37,7 @@ type NavItem = {
 
 // Items principales en orden solicitado
 const mayoristasItem: NavItem = { title: "Mayoristas", url: "/mayoristas", icon: Handshake, description: "Órdenes, clientes y cartera", module: "dashboards.resumen_ejecutivo", action: "view" };
+const crmTiendasItem: NavItem = { title: "CRM Tiendas", url: RUTA_CRM, icon: MessagesSquare, description: "Clientes para contactar por WhatsApp", module: "role:gerencia,personal_shopper,crm_tienda", action: "view" };
 const resumenItem: NavItem = { title: "Resumen Ejecutivo", url: "/", icon: TrendingUp, description: "Desempeño comercial", module: "dashboards.resumen_ejecutivo", action: "view" };
 const bfLiveItem: NavItem = { title: "Ventas en Vivo", url: "/ventas-vivo", icon: Radio, description: "Ventas en vivo", module: "dashboards.ventas_vivo", action: "view" };
 const presupuestoItem: NavItem = { title: "Presupuesto", url: "/presupuestos", icon: Target, description: "Metas de venta", module: "dashboards.presupuestos", action: "view" };
@@ -195,6 +197,8 @@ export function AppSidebar() {
     return base;
   }, [permissions, isAdmin, canDesempenoCategoria]);
 
+  // El rol crm_tienda solo ve CRM Tiendas y Cerrar sesión.
+  const soloCrm = role === ROL_CRM_TIENDA;
   const canPresupuesto = can(presupuestoItem.module, presupuestoItem.action);
 
   const isGestionActive = visibleGestion.some((i) => location.pathname === i.url);
@@ -297,10 +301,11 @@ export function AppSidebar() {
       <SidebarContent className="px-3 py-4">
         <SidebarGroup>
           <SidebarGroupLabel className="text-[10px] font-semibold tracking-widest uppercase text-sidebar-foreground/40 px-3 mb-2">
-            Análisis
+            {soloCrm ? "Tienda" : "Análisis"}
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
+              {soloCrm ? renderItem(crmTiendasItem) : (<>
               {/* 1 - Resumen Ejecutivo */}
               {can(resumenItem.module, resumenItem.action) && renderItem(resumenItem)}
               {canViewVentasVivo(permissions, isAdmin) && renderItem(bfLiveItem)}
@@ -361,6 +366,9 @@ export function AppSidebar() {
 
               {/* 4 - Mayoristas */}
               {can(mayoristasItem.module, mayoristasItem.action) && renderItem(mayoristasItem)}
+
+              {/* CRM Tiendas: sección propia */}
+              {can(crmTiendasItem.module, crmTiendasItem.action) && renderItem(crmTiendasItem)}
 
               {/* 5 - PRODUCTO */}
               {(visibleProducto.length > 0 || visibleZoom.length > 0 || visibleProductoBottom.length > 0) && (
@@ -588,6 +596,7 @@ export function AppSidebar() {
                   {configOpen && visibleConfig.map((item) => renderItem(item, true))}
                 </>
               )}
+              </>)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

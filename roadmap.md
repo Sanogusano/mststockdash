@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Crear CRM Tiendas en /crm-tiendas: acceso por rol y bloqueo de crm_tienda, clientes para contactar con freno, panel Preparar mensaje, biblioteca de piezas y aviso de Showroom en el catálogo público; 12 pruebas con respuestas simuladas.
+- [ ] Pestaña Enviados de CRM Tiendas: espera una función en Supabase que liste los envíos de la tienda (y dónde guardar el nombre de la asesora).
+- [ ] Verificar CRM Tiendas con sesión real: generar mensaje, copiar imagen, subir pieza y abrir WhatsApp Web.
+
 - [x] Ajustar Reserva Showroom: permisos por acción, empleado obligatorio y asignación pendiente, Excel NetSuite/Entregas y lista sin_empleado; pruebas de reglas y flujos con respuestas de prueba aprobadas.
 - [ ] Verificar Reserva Showroom con sesión y datos reales: Supabase externo no permite generar una sesión de prueba.
 
