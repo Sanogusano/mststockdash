@@ -4279,6 +4279,58 @@ export type Database = {
           },
         ]
       }
+      presupuestos_historial: {
+        Row: {
+          accion: string
+          anio: number | null
+          cambiado_en: string
+          cambiado_por: string | null
+          cambiado_por_email: string | null
+          id: number
+          location_id: string | null
+          mes: number | null
+          monto_anterior: number | null
+          monto_nuevo: number | null
+          motivo: string | null
+          nombre_identificador: string | null
+          presupuesto_id: string | null
+          tipo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accion: string
+          anio?: number | null
+          cambiado_en?: string
+          cambiado_por?: string | null
+          cambiado_por_email?: string | null
+          id?: number
+          location_id?: string | null
+          mes?: number | null
+          monto_anterior?: number | null
+          monto_nuevo?: number | null
+          motivo?: string | null
+          nombre_identificador?: string | null
+          presupuesto_id?: string | null
+          tipo?: string | null
+        }
+        Update: {
+          accion?: string
+          anio?: number | null
+          cambiado_en?: string
+          cambiado_por?: string | null
+          cambiado_por_email?: string | null
+          id?: number
+          location_id?: string | null
+          mes?: number | null
+          monto_anterior?: number | null
+          monto_nuevo?: number | null
+          motivo?: string | null
+          nombre_identificador?: string | null
+          presupuesto_id?: string | null
+          tipo?: string | null
+        }
+        Relationships: []
+      }
       proceso_ejecucion_log: {
         Row: {
           detalle: Json | null
