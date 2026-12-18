@@ -14,9 +14,11 @@ import {
 } from "@/lib/catalogo-showroom-export";
 import type { CatalogoShowroomProducto } from "@/lib/catalogo-showroom";
 
-export function DescargarCatalogoShowroomDialog({ open, onOpenChange, params, total, seleccionados, titulo }: {
+export function DescargarCatalogoShowroomDialog({ open, onOpenChange, params, total, seleccionados, titulo, cargarProductos, nombre }: {
   open: boolean; onOpenChange: (o: boolean) => void; params: Record<string, unknown>; total: number;
   seleccionados: CatalogoShowroomProducto[]; titulo: string;
+  /** CRM Tiendas entrega los productos de la tienda visible y su nombre; sin ellos se usa Showroom. */
+  cargarProductos?: () => Promise<CatalogoShowroomProducto[]>; nombre?: string;
 }) {
   const [alcance, setAlcance] = useState<"filtro" | "seleccion">("filtro");
   const [formato, setFormato] = useState<FormatoCatalogoShowroom>("img6");
@@ -37,10 +39,10 @@ export function DescargarCatalogoShowroomDialog({ open, onOpenChange, params, to
   const generar = async () => {
     try {
       setProgreso({ txt: "Cargando productos…", pct: 0 });
-      const productos = alcance === "seleccion" ? seleccionados : await fetchCatalogoShowroomCompleto({ ...params });
+      const productos = alcance === "seleccion" ? seleccionados : cargarProductos ? await cargarProductos() : await fetchCatalogoShowroomCompleto({ ...params });
       if (!productos.length) { toast.error("No hay productos para descargar"); setProgreso(null); return; }
-      const r = await generarCatalogoShowroom(productos, formato, alcance === "seleccion" ? "Selección Showroom" : titulo, fechaBogotaISO(),
-        (a, t) => setProgreso({ txt: `Generando ${esImg ? "imagen" : "página"} ${a} de ${t}`, pct: Math.round((a / t) * 100) }));
+      const r = await generarCatalogoShowroom(productos, formato, alcance === "seleccion" ? `Selección ${nombre ?? "Showroom"}` : titulo, fechaBogotaISO(),
+        (a, t) => setProgreso({ txt: `Generando ${esImg ? "imagen" : "página"} ${a} de ${t}`, pct: Math.round((a / t) * 100) }), nombre);
       setResultado(r);
       if (r.tipo === "imagenes") { setGrupos(gruposParaCompartirShowroom(r.files)); setGrupoIdx(0); }
       setProgreso(null);
@@ -78,7 +80,7 @@ export function DescargarCatalogoShowroomDialog({ open, onOpenChange, params, to
   return (
     <Dialog open={open} onOpenChange={(o) => !progreso && onOpenChange(o)}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Descargar catálogo Showroom</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{nombre ? `Descargar catálogo de ${nombre}` : "Descargar catálogo Showroom"}</DialogTitle></DialogHeader>
         <div className="space-y-5">
           <div className="space-y-2">
             <p className="text-sm font-medium">Qué incluir</p>

@@ -24,6 +24,7 @@ import ComportamientoProductoPage from "./pages/ComportamientoProducto";
 import LineasProductoPage from "./pages/SaludLinea";
 import DesempenoProductosPage from "./pages/DesempenoProductos";
 import LoginPage from "./pages/Login";
+import CambiarClavePage from "./pages/CambiarClave";
 import ResetPasswordPage from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 import PedidosDetallePage from "./pages/PedidosDetalle";
@@ -106,6 +107,7 @@ const App = () => (
         {/* <AlertaCriticaBanner /> Desactivado durante Black Friday; se reactiva después */}
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/cambiar-clave" element={<CambiarClavePage />} />
           <Route path="/c/:slug" element={<CatalogoPublicoPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 

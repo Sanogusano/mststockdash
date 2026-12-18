@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Search, SlidersHorizontal, X, Download, CheckSquare, AlertTriangle, ImageOff, Check, FileDown, Copy, Link2 } from "lucide-react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -25,12 +25,16 @@ import { FiltrosShowroom, type FiltrosShowroomData } from "@/components/catalogo
 import { DescargarCatalogoShowroomDialog } from "@/components/catalogo-showroom/DescargarCatalogoShowroomDialog";
 import type { Opcion } from "@/components/catalogo/FiltrosDesplegables";
 import { CompartirEnlaceDialog } from "@/components/catalogo/CompartirEnlaceDialog";
-import { fetchCatalogoShowroomCompleto } from "@/lib/catalogo-showroom-export";
+import { MAX_EXPORT_SHOWROOM } from "@/lib/catalogo-showroom-export";
+import { SHOWROOM_ID, cargarCatalogoTienda, consultarProductosTienda, filtrosProductosTienda, origenStock, soloPrecioLleno } from "@/lib/catalogo-tienda";
 
 /** Parámetros de la URL que pertenecen a los filtros; los demás (p. ej. la pestaña de CRM) se conservan. */
 const CLAVES_FILTRO = ["q", "cat", "col", "gen", "color", "talla", "pmin", "pmax", "rebajados", "ultimas"];
-/** Solo CRM Tiendas comparte enlaces desde este catálogo, con el WhatsApp de la tienda. */
-export type CompartirShowroom = { whatsapp: string | null; listo: boolean };
+/**
+ * Solo CRM Tiendas comparte enlaces desde este catálogo, con el WhatsApp de la tienda.
+ * `location` es la tienda visible (sin ella, Showroom); `titulo` y `nombre` son los textos de la pestaña.
+ */
+export type CompartirShowroom = { whatsapp: string | null; listo: boolean; location?: string; titulo?: string; nombre?: string };
 
 const LIMITE = 48;
 const ORDENES = [
@@ -66,9 +70,39 @@ export default function CatalogoShowroomPage() {
   return <SidebarProvider><CatalogoShowroomContenido /></SidebarProvider>;
 }
 
-/** Catálogo Showroom completo. Con `compartir` se muestra dentro de CRM Tiendas, sin menú, y permite compartir enlace. */
+/**
+ * Catálogo completo. Con `compartir` se muestra dentro de CRM Tiendas, sin menú, permite compartir enlace y solo muestra el precio lleno.
+ * El inventario de Showroom viene de sus funciones; el de las demás tiendas, de catalogo_stock_tienda.
+ */
 export function CatalogoShowroomContenido({ compartir }: { compartir?: CompartirShowroom }) {
   const embebido = !!compartir;
+  const qc = useQueryClient();
+  const location = compartir?.location || SHOWROOM_ID;
+  const deTienda = embebido && location !== SHOWROOM_ID;
+  const fuente = `${deTienda ? location : "showroom"}${embebido ? "-lleno" : ""}`;
+  const tituloCatalogo = compartir?.titulo ?? "Catálogo Showroom";
+  const nombreTienda = compartir?.nombre ?? "Showroom";
+  // Sin descuentos a la vista no se ordena por descuento; el inventario de tienda no trae ventas.
+  const ordenes = ORDENES.filter((o) => !(embebido && o.v === "mayor_descuento") && !(deTienda && o.v === "mas_vendidos"));
+  const ordenDefecto = deTienda ? "mas_stock" : "mas_vendidos";
+  const baseTienda = () => qc.fetchQuery({ queryKey: ["catalogo-tienda", location], staleTime: 5 * 60 * 1000, queryFn: () => cargarCatalogoTienda(location) });
+  /** Una página de productos de la fuente activa, con los mismos parámetros en ambas. */
+  const consultar = async (args: Record<string, unknown>) => {
+    let d: any;
+    if (deTienda) {
+      const b = await baseTienda();
+      d = { ...consultarProductosTienda(b.productos, args), actualizado_en: b.actualizado_en };
+    } else {
+      const r = await supabase.rpc("catalogo_showroom_productos" as any, args as any);
+      if (r.error) throw r.error;
+      d = r.data ?? {};
+    }
+    const productos = (d.productos ?? []) as CatalogoShowroomProducto[];
+    return {
+      total: Number(d.total) || 0, unidades_total: Number(d.unidades_total) || 0, actualizado_en: d.actualizado_en as string | undefined,
+      productos: embebido ? productos.map(soloPrecioLleno) : productos,
+    };
+  };
   const [shareOpen, setShareOpen] = useState(false);
   const [sp, setSp] = useSearchParams();
   const getList = (k: string) => (sp.get(k) ? sp.get(k)!.split(",").filter(Boolean) : []);
@@ -86,19 +120,25 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
   const busqDeb = useDebounced(busqueda, 300);
   useEffect(() => { if ((sp.get("q") ?? "") !== busqDeb) setParam("q", busqDeb.trim() || null); }, [busqDeb]); // eslint-disable-line
 
-  const orden = sp.get("orden") ?? "mas_vendidos";
-  const soloRebajados = sp.get("rebajados") === "1";
+  const orden = ordenes.some((o) => o.v === sp.get("orden")) ? sp.get("orden")! : ordenDefecto;
+  const soloRebajados = !embebido && sp.get("rebajados") === "1";
   const pmin = sp.get("pmin") ? Number(sp.get("pmin")) : null;
   const pmax = sp.get("pmax") ? Number(sp.get("pmax")) : null;
   const soloUltimas = sp.get("ultimas") === "1";
 
   const filtrosQ = useQuery({
-    queryKey: ["catalogo-showroom-filtros"],
+    queryKey: ["catalogo-showroom-filtros", fuente],
     staleTime: 10 * 60 * 1000,
     queryFn: async (): Promise<FiltrosRespuesta> => {
-      const { data, error } = await supabase.rpc("catalogo_showroom_filtros" as any);
-      if (error) throw error;
-      const d: any = data ?? {};
+      let d: any;
+      if (deTienda) {
+        const b = await baseTienda();
+        d = { ...filtrosProductosTienda(b.productos), actualizado_en: b.actualizado_en };
+      } else {
+        const { data, error } = await supabase.rpc("catalogo_showroom_filtros" as any);
+        if (error) throw error;
+        d = data ?? {};
+      }
       return {
         categorias: normOpciones(d.categorias), colecciones: normOpciones(d.colecciones), generos: normOpciones(d.generos),
         colores: normOpciones(d.colores), tallas: normOpciones(d.tallas),
@@ -114,21 +154,10 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
   }, LIMITE);
 
   const prodQ = useInfiniteQuery({
-    queryKey: ["catalogo-showroom-productos", params],
+    queryKey: ["catalogo-showroom-productos", fuente, params],
     initialPageParam: 0,
     staleTime: 2 * 60 * 1000,
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await supabase.rpc("catalogo_showroom_productos" as any, { ...params, p_offset: pageParam } as any);
-      if (error) throw error;
-      const d: any = data ?? {};
-      return {
-        total: Number(d.total) || 0,
-        unidades_total: Number(d.unidades_total) || 0,
-        actualizado_en: d.actualizado_en as string | undefined,
-        productos: (d.productos ?? []) as CatalogoShowroomProducto[],
-        offset: pageParam as number,
-      };
-    },
+    queryFn: async ({ pageParam }) => ({ ...(await consultar({ ...params, p_offset: pageParam })), offset: pageParam as number }),
     getNextPageParam: (last) => (last.offset + last.productos.length < last.total && last.productos.length > 0 ? last.offset + LIMITE : undefined),
   });
 
@@ -178,7 +207,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
   const [cargandoTodo, setCargandoTodo] = useState(false);
   const [avisoTodo, setAvisoTodo] = useState(false);
   const [elegibles, setElegibles] = useState(0);
-  const filtroKey = JSON.stringify({ ...params, soloUltimas });
+  const filtroKey = JSON.stringify({ ...params, soloUltimas, fuente });
   const filtroKeyPrev = useRef(filtroKey);
   useEffect(() => {
     if (filtroKeyPrev.current !== filtroKey) {
@@ -194,9 +223,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
     try {
       const n = new Map<string, CatalogoShowroomProducto>();
       for (let off = 0; off < total; off += 200) {
-        const { data, error } = await supabase.rpc("catalogo_showroom_productos" as any, { ...params, p_limite: 200, p_offset: off } as any);
-        if (error) throw error;
-        const ps = (((data as any)?.productos) ?? []) as CatalogoShowroomProducto[];
+        const ps = (await consultar({ ...params, p_limite: 200, p_offset: off })).productos;
         ps.forEach((p) => { if (!soloUltimas || p.alerta === "ULTIMAS UNIDADES") n.set(String(p.product_id), p); });
         if (ps.length < 200) break;
       }
@@ -204,6 +231,16 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
     } catch (e: any) {
       toast.error(`No se pudieron cargar los productos: ${e?.message ?? e}`);
     } finally { setCargandoTodo(false); }
+  };
+  /** Todos los productos del filtro activo, hasta `max`, de la fuente activa. */
+  const cargarFiltro = async (max = MAX_EXPORT_SHOWROOM) => {
+    const out: CatalogoShowroomProducto[] = [];
+    for (let off = 0; off < max; off += 200) {
+      const d = await consultar({ ...params, p_limite: 200, p_offset: off });
+      out.push(...d.productos);
+      if (d.productos.length < 200 || out.length >= d.total) break;
+    }
+    return out.slice(0, max);
   };
   const onSeleccionarTodo = () => {
     if (todosSeleccionados) { setSeleccion(new Map()); setElegibles(0); return; }
@@ -235,7 +272,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
   const setList = (k: string, v: string[]) => setParam(k, v.join(",") || null);
   const filtrosProps = {
     filtros: filtrosQ.data, loading: filtrosQ.isLoading, error: filtrosQ.error as Error | null,
-    getList, setList, soloRebajados, setParam, pmin, pmax,
+    getList, setList, soloRebajados, setParam, pmin, pmax, sinRebajados: embebido,
     setPrecio: (a: number, b: number) => {
       const n = new URLSearchParams(sp); const f = filtrosQ.data!;
       if (a <= f.precio_min) n.delete("pmin"); else n.set("pmin", String(a));
@@ -252,7 +289,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
           <header className={cn(!embebido && "sticky top-0 z-20", "border-b border-border bg-background/95 backdrop-blur-sm px-3 sm:px-6 py-2.5 space-y-2")}>
             <div className="flex items-center gap-2">
               {!embebido && <SidebarTrigger className="text-muted-foreground hover:text-foreground shrink-0" />}
-              <h2 className="text-base sm:text-lg font-semibold text-foreground mr-auto">Catálogo Showroom</h2>
+              <h2 className="text-base sm:text-lg font-semibold text-foreground mr-auto">{tituloCatalogo}</h2>
               <Button size="sm" variant="outline" onClick={() => setExportOpen(true)} className="h-8 shrink-0">
                 <FileDown className="h-4 w-4" />
                 <span className="hidden sm:inline ml-1.5">Descargar catálogo</span>
@@ -265,7 +302,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
               )}
             </div>
             <p className="text-[11px] sm:text-xs text-muted-foreground">
-              Inventario Showroom (NetSuite) actualizado: <span className="font-medium text-foreground">{fechaHoraBogota(actualizado)}</span>
+              Inventario {nombreTienda} (NetSuite) actualizado: <span className="font-medium text-foreground">{fechaHoraBogota(actualizado)}</span>
             </p>
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
@@ -273,9 +310,9 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
                 <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre o SKU" className="pl-8 h-9" />
                 {busqueda && <button aria-label="Borrar búsqueda" onClick={() => setBusqueda("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground"><X className="h-4 w-4" /></button>}
               </div>
-              <Select value={orden} onValueChange={(v) => setParam("orden", v === "mas_vendidos" ? null : v)}>
+              <Select value={orden} onValueChange={(v) => setParam("orden", v === ordenDefecto ? null : v)}>
                 <SelectTrigger className="h-9 w-[44%] sm:w-48 shrink-0"><SelectValue /></SelectTrigger>
-                <SelectContent>{ORDENES.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+                <SelectContent>{ordenes.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
               </Select>
               <Button size="sm" variant="outline" className="h-9 lg:hidden shrink-0" onClick={() => setFiltrosOpen(true)} aria-label="Filtros">
                 <SlidersHorizontal className="h-4 w-4" />
@@ -330,7 +367,7 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
 
               {prodQ.error && (
                 <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-                  Error al cargar el catálogo Showroom: {(prodQ.error as any)?.message ?? String(prodQ.error)}
+                  Error al cargar el catálogo: {(prodQ.error as any)?.message ?? String(prodQ.error)}
                 </div>
               )}
 
@@ -374,14 +411,14 @@ export function CatalogoShowroomContenido({ compartir }: { compartir?: Compartir
         </DialogContent>
       </Dialog>
       <DescargarCatalogoShowroomDialog open={exportOpen} onOpenChange={setExportOpen} params={params} total={total}
-        seleccionados={[...seleccion.values()]} titulo={tituloFiltro} />
+        seleccionados={[...seleccion.values()]} titulo={tituloFiltro} cargarProductos={() => cargarFiltro()} nombre={embebido ? nombreTienda : undefined} />
       <DetalleProducto p={detalle} onClose={() => setDetalle(null)} />
       {compartir && (
         <CompartirEnlaceDialog
           open={shareOpen} onOpenChange={setShareOpen} params={params} seleccionados={[...seleccion.values()]} titulo={tituloFiltro}
-          stockOrigen="showroom" whatsapp={compartir.whatsapp}
+          stockOrigen={origenStock(location)} whatsapp={compartir.whatsapp}
           cargarProductos={async () => {
-            const ps = await fetchCatalogoShowroomCompleto({ ...params });
+            const ps = await cargarFiltro();
             return soloUltimas ? ps.filter((p) => p.alerta === "ULTIMAS UNIDADES") : ps;
           }}
         />
@@ -467,7 +504,7 @@ function Precio({ p, big }: { p: CatalogoShowroomProducto; big?: boolean }) {
           <span className={cn("text-right text-muted-foreground", big ? "text-base" : "text-xs sm:text-sm")}>{formatCOP(p.precio_full)}</span>
         </>
       )}
-      <span className="text-[10px] sm:text-xs font-medium text-foreground">Precio página</span>
+      <span className="text-[10px] sm:text-xs font-medium text-foreground">{p.solo_lleno ? "Precio" : "Precio página"}</span>
       <span className={cn("text-right font-bold text-foreground", big ? "text-2xl" : "text-base sm:text-lg")}>{formatCOP(p.precio_pagina)}</span>
     </div>
   );

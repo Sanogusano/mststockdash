@@ -4,18 +4,21 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), role: "crm_tienda", toast: { success: vi.fn(), error: vi.fn() } }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), role: "crm_tienda", location: "69531238615", tablas: {} as Record<string, { data: unknown; error: unknown }>, toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/integrations/supabase/client", () => {
-  const q: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "limit"]) q[m] = () => q;
-  q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [{ name: "Showroom" }], error: null }).then(ok);
+  const from = (tabla: string) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "limit", "in", "gt", "order", "range"]) q[m] = () => q;
+    q.then = (ok: (v: unknown) => unknown) => Promise.resolve(mocks.tablas[tabla] ?? { data: [], error: null }).then(ok);
+    return q;
+  };
   return { supabase: {
-    rpc: mocks.rpc, functions: { invoke: mocks.invoke }, from: () => q,
+    rpc: mocks.rpc, functions: { invoke: mocks.invoke }, from,
     storage: { from: () => ({ getPublicUrl: (p: string) => ({ data: { publicUrl: `https://cdn/${p}` } }) }) },
   } };
 });
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", app_metadata: { role: mocks.role, location_id: "69531238615" } } }, loading: false }) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", app_metadata: { role: mocks.role, location_id: mocks.location } } }, loading: false }) }));
 vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: mocks.role === "admin", loading: false }) }));
 vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
@@ -148,6 +151,11 @@ describe("página CRM Tiendas", () => {
     mocks.role = "crm_tienda";
     envio = { ok: true, enviar_a: "573001234567", freno: { ...freno, enviados_dia: 13 } };
     mocks.role = "crm_tienda";
+    mocks.location = "69531238615";
+    mocks.tablas = {
+      locations: { data: [{ location_id: "69531238615", name: "Showroom" }], error: null },
+      crm_config_tienda: { data: [{ location_id: "69531238615" }], error: null },
+    };
     localStorage.clear();
     mocks.rpc.mockReset();
     mocks.invoke.mockReset();
@@ -431,7 +439,7 @@ describe("página CRM Tiendas", () => {
     expect(within((await screen.findByText("Ana Pérez")).closest("tr")!).getByText("Activación especial")).toBeInTheDocument();
   });
 
-  it("la pestaña Catálogo Showroom comparte con el surtido de Showroom y el WhatsApp de la tienda", async () => {
+  it("Showroom: la pestaña es \"Catálogo de mi tienda\", solo muestra el precio lleno y comparte con origen showroom", async () => {
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
     const producto = { product_id: 77, nombre: "ARMINIA T-SHIRT", color: "BLACK", precio_full: 149900, precio_pagina: 89900, pct_descuento: 40,
       disponible_total: 5, alerta: null, tallas: [{ sku: "A-S", talla: "S", disponible: 5, ultimas: false }] };
@@ -444,8 +452,13 @@ describe("página CRM Tiendas", () => {
       return original(fn, args);
     });
     montar("/crm-tiendas?tab=catalogo");
-    expect(await screen.findByRole("tab", { name: "Catálogo Showroom" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: "Catálogo de mi tienda" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText("ARMINIA T-SHIRT")).toBeInTheDocument();
+    // Solo el precio lleno: ni el precio rebajado ni el porcentaje.
+    expect(screen.getByText(/149\.900/)).toBeInTheDocument();
+    expect(screen.queryByText(/89\.900/)).not.toBeInTheDocument();
+    expect(screen.queryByText("-40%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Solo rebajados")).not.toBeInTheDocument();
     const compartir = screen.getByRole("button", { name: "Compartir enlace" });
     await waitFor(() => expect(compartir).toBeEnabled());
     fireEvent.click(compartir);
@@ -454,6 +467,61 @@ describe("página CRM Tiendas", () => {
     }));
     expect(await screen.findByDisplayValue("https://monasterysmart.shop/c/zzz9999")).toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it("otra tienda: el catálogo sale de su inventario, con precio lleno, y comparte con origen tienda", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
+    mocks.location = "82432393431";
+    mocks.tablas = {
+      locations: { data: [{ location_id: "82432393431", name: "Tienda Andino" }], error: null },
+      catalogo_stock_tienda: { data: [{ sku: "B-M", disponible: 4, actualizado_en: "2026-12-18T15:00:00Z" }], error: null },
+      product_catalog: { data: [{ sku: "B-M", product_id: 88, title: "BOREAL HOODIE MEN BLACK", variant_name: "M", color: "000000", image_url: null,
+        price: 199900, compare_at_price: 299900, category: "HOODIES", collection_season: "FW26", coleccion_ns: null, genero_norm: "MEN", fecha_publicacion: null, updated_at: null }], error: null },
+    };
+    const original = mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async (fn: string, args: unknown) => {
+      if (fn === "crm_segmento") return { data: { clientes: [ana], total: 1, whatsapp: "573170000000" }, error: null };
+      if (fn === "catalogo_compartir") return { data: { slug: "ttt1111", expira_en: "2026-12-20T20:00:00Z", productos: 1 }, error: null };
+      return original(fn, args);
+    });
+    montar("/crm-tiendas?tab=catalogo");
+    expect(await screen.findByRole("heading", { name: "CRM Tiendas · Tienda Andino" })).toBeInTheDocument();
+    expect(await screen.findByText("BOREAL HOODIE")).toBeInTheDocument();
+    expect(screen.getByText(/299\.900/)).toBeInTheDocument();
+    expect(screen.queryByText(/199\.900/)).not.toBeInTheDocument();
+    expect(screen.queryByText("-33%")).not.toBeInTheDocument();
+    // El inventario de tienda no pasa por las funciones de Showroom, y todo el módulo usa la tienda del usuario.
+    expect(mocks.rpc).not.toHaveBeenCalledWith("catalogo_showroom_productos", expect.anything());
+    expect(mocks.rpc).toHaveBeenCalledWith("crm_segmento", { p_location: "82432393431", p_limite: 500 });
+    expect(mocks.rpc).toHaveBeenCalledWith("crm_freno", { p_location: "82432393431" });
+    const compartir = screen.getByRole("button", { name: "Compartir enlace" });
+    await waitFor(() => expect(compartir).toBeEnabled());
+    fireEvent.click(compartir);
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("catalogo_compartir", {
+      p_titulo: "Todos", p_product_ids: ["88"], p_stock_origen: "tienda", p_whatsapp: "573170000000",
+    }));
+    vi.unstubAllGlobals();
+  });
+
+  it("admin elige entre las tiendas con el CRM activo y la pestaña lleva el nombre de la tienda", async () => {
+    mocks.role = "admin";
+    mocks.tablas = {
+      crm_config_tienda: { data: [{ location_id: "82432393431" }, { location_id: "69531238615" }], error: null },
+      locations: { data: [{ location_id: "82432393431", name: "Tienda Andino" }, { location_id: "69531238615", name: "Showroom" }], error: null },
+    };
+    montar("/crm-tiendas?tienda=82432393431");
+    expect(await screen.findByRole("heading", { name: "CRM Tiendas · Tienda Andino" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Tienda" })).toHaveTextContent("Tienda Andino");
+    expect(screen.getByRole("tab", { name: "Catálogo de Tienda Andino" })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("crm_segmento", { p_location: "82432393431", p_limite: 500 }));
+  });
+
+  it("si no se puede leer la lista de tiendas, avisa con el error real y deja Showroom", async () => {
+    mocks.role = "gerencia";
+    mocks.tablas = { crm_config_tienda: { data: null, error: { message: "permission denied for table crm_config_tienda" } } };
+    montar();
+    expect(await screen.findByText(/permission denied for table crm_config_tienda/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CRM Tiendas · Showroom" })).toBeInTheDocument();
   });
 });
 

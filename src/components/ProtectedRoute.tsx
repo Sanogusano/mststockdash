@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { rutaForzada } from "@/lib/crm-tiendas";
+import { RUTA_CAMBIAR_CLAVE, debeCambiarClave } from "@/lib/cambiar-clave";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth();
@@ -21,6 +22,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  // Con clave temporal no se entra a ninguna pantalla hasta cambiarla.
+  if (debeCambiarClave(session)) return <Navigate to={RUTA_CAMBIAR_CLAVE} replace />;
+
   // El rol crm_tienda solo puede estar en CRM Tiendas, sin importar la ruta que escriba.
   const destino = rutaForzada(session.user?.app_metadata?.role, pathname);
   if (destino) return <Navigate to={destino} replace />;
@@ -32,6 +36,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export function RedirigeCrmTienda({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
   const { pathname } = useLocation();
+  if (debeCambiarClave(session)) return <Navigate to={RUTA_CAMBIAR_CLAVE} replace />;
   const destino = rutaForzada(session?.user?.app_metadata?.role, pathname);
   return destino ? <Navigate to={destino} replace /> : <>{children}</>;
 }

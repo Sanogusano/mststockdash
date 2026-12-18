@@ -22,6 +22,8 @@ export type CatalogoShowroomProducto = {
   vendidas_14d?: number | null;
   alerta?: "ULTIMAS UNIDADES" | "AGOTADO" | null;
   tallas: CatalogoShowroomTalla[];
+  /** En CRM Tiendas solo se muestra el precio lleno y se rotula "Precio". */
+  solo_lleno?: boolean;
 };
 
 export type ConsultaShowroom = {

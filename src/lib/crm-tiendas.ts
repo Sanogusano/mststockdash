@@ -6,8 +6,20 @@ export const ROL_CRM_TIENDA = "crm_tienda";
 export const ROLES_CRM = ["admin", "gerencia", "personal_shopper", ROL_CRM_TIENDA];
 /** Roles que pueden crear activaciones comerciales. */
 export const ROLES_ACTIVACION = ["admin", "gerencia"];
-/** Tiendas disponibles en el selector (por ahora solo Showroom). */
-export const TIENDAS_CRM = [{ id: "69531238615", nombre: "Showroom" }];
+export type TiendaCrm = { id: string; nombre: string };
+/** Respaldo del selector cuando no se puede leer la lista de tiendas activas. */
+export const TIENDA_SHOWROOM: TiendaCrm = { id: "69531238615", nombre: "Showroom" };
+/** Tiendas activas del CRM con el nombre de locations, ordenadas por nombre. */
+export function tiendasConNombre(ids: string[], locations: { location_id: string; name: string | null }[]): TiendaCrm[] {
+  const nombres = new Map(locations.map((l) => [String(l.location_id), l.name]));
+  return [...new Set(ids.map(String))].map((id) => ({ id, nombre: nombres.get(id) || `Tienda ${id}` }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+/** Tienda del selector: la pedida si está activa; si no, Showroom o la primera de la lista. */
+export const tiendaElegida = (tiendas: TiendaCrm[], pedida: string | null | undefined) =>
+  (tiendas.find((t) => t.id === pedida) ?? tiendas.find((t) => t.id === TIENDA_SHOWROOM.id) ?? tiendas[0])?.id ?? "";
+/** Nombre de la pestaña de catálogo: la tienda ve "mi tienda"; quien elige tienda ve su nombre. */
+export const tituloCatalogoTienda = (soloTienda: boolean, nombre: string) => (soloTienda ? "Catálogo de mi tienda" : `Catálogo de ${nombre}`);
 export const BUCKET_PIEZAS = "crm-piezas";
 export const CLAVE_ASESORA = "crm_tiendas_asesora";
 /** El modo prueba envía el mensaje al número de quien prueba; solo admin y gerencia. */

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEffect } from "react";
 import { rutaInicial } from "@/lib/crm-tiendas";
+import { RUTA_CAMBIAR_CLAVE, debeCambiarClave } from "@/lib/cambiar-clave";
 import monasteryLogo from "@/assets/monastery-logo-white.jpg";
 
 export default function LoginPage() {
@@ -20,7 +21,7 @@ export default function LoginPage() {
   const { session } = useAuth();
 
   useEffect(() => {
-    if (session) navigate(rutaInicial(session.user?.app_metadata?.role), { replace: true });
+    if (session) navigate(debeCambiarClave(session) ? RUTA_CAMBIAR_CLAVE : rutaInicial(session.user?.app_metadata?.role), { replace: true });
   }, [session, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {

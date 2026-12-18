@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { BUCKET_PIEZAS, segundosRestantes, type Biblioteca, type EnvioCrm, type Freno, type Nivel } from "@/lib/crm-tiendas";
+import { BUCKET_PIEZAS, segundosRestantes, tiendasConNombre, type TiendaCrm, type Biblioteca, type EnvioCrm, type Freno, type Nivel } from "@/lib/crm-tiendas";
 
 // Las funciones del CRM no están en los tipos generados.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,6 +22,19 @@ export async function cargarEnviados(location: string): Promise<EnvioCrm[]> {
   const { data, error } = await rpc("crm_enviados", { p_location: location, p_limite: 200 });
   if (error) throw error;
   return (data?.envios ?? []) as EnvioCrm[];
+}
+
+/** Tiendas con el CRM activo (crm_config_tienda) y su nombre (locations), en dos consultas. */
+export async function cargarTiendasCrm(): Promise<TiendaCrm[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as any;
+  const cfg = await db.from("crm_config_tienda").select("location_id").eq("activo", true);
+  if (cfg.error) throw cfg.error;
+  const ids = ((cfg.data ?? []) as { location_id: string }[]).map((r) => String(r.location_id));
+  if (!ids.length) return [];
+  const loc = await db.from("locations").select("location_id,name").in("location_id", ids);
+  if (loc.error) throw loc.error;
+  return tiendasConNombre(ids, loc.data ?? []);
 }
 
 /** Muestra el error en un toast, con el mensaje tal cual, una vez por mensaje. */

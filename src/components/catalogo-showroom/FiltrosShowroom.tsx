@@ -68,11 +68,13 @@ function PrecioSelect({ min, max, pmin, pmax, onApply, stacked }: {
   );
 }
 
-export function FiltrosShowroom({ filtros: f, loading, error, getList, setList, soloRebajados, setParam, pmin, pmax, setPrecio, stacked = false }: {
+export function FiltrosShowroom({ filtros: f, loading, error, getList, setList, soloRebajados, setParam, pmin, pmax, setPrecio, stacked = false, sinRebajados = false }: {
   filtros?: FiltrosShowroomData; loading: boolean; error: Error | null;
   getList: (k: string) => string[]; setList: (k: string, v: string[]) => void;
   soloRebajados: boolean; setParam: (k: string, v: string | null) => void;
   pmin: number | null; pmax: number | null; setPrecio: (a: number, b: number) => void; stacked?: boolean;
+  /** Donde solo se muestra el precio lleno no se ofrece el filtro de rebajados. */
+  sinRebajados?: boolean;
 }) {
   if (loading) return <div className={cn("flex gap-2", stacked && "flex-col")}>{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className={cn("h-9", stacked ? "w-full" : "w-28")} />)}</div>;
   if (error) return <p className="text-sm text-destructive">Error al cargar filtros: {error.message}</p>;
@@ -87,10 +89,12 @@ export function FiltrosShowroom({ filtros: f, loading, error, getList, setList, 
           buscar={d.buscar} color={d.key === "color"} stacked={stacked} />;
       })}
       {f.precio_max > f.precio_min && <PrecioSelect min={f.precio_min} max={f.precio_max} pmin={pmin} pmax={pmax} onApply={setPrecio} stacked={stacked} />}
-      <label className={cn("flex items-center gap-2 text-sm whitespace-nowrap", stacked ? "justify-between pt-2" : "ml-1")}>
-        <span className={stacked ? "" : "order-2"}>Solo rebajados</span>
-        <Switch checked={soloRebajados} onCheckedChange={(c) => setParam("rebajados", c ? "1" : null)} />
-      </label>
+      {!sinRebajados && (
+        <label className={cn("flex items-center gap-2 text-sm whitespace-nowrap", stacked ? "justify-between pt-2" : "ml-1")}>
+          <span className={stacked ? "" : "order-2"}>Solo rebajados</span>
+          <Switch checked={soloRebajados} onCheckedChange={(c) => setParam("rebajados", c ? "1" : null)} />
+        </label>
+      )}
     </div>
   );
 }

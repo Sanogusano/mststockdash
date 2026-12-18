@@ -72,7 +72,7 @@ function tarjetaHtml(p: CatalogoShowroomProducto, img: string | undefined, cw: n
       <div style="font-size:${20 * k}px;color:#666;line-height:1.3;height:${26 * k}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.color ?? "")}</div>
       <div style="display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:${12 * k}px;row-gap:${4 * k}px;margin-top:${8 * k}px;white-space:nowrap">
         ${full ? `<span style="font-size:${20 * k}px;color:#666">Precio full</span><span style="font-size:${26 * k}px;color:#666;text-align:right">${formatCOP(p.precio_full)}</span>` : ""}
-        <span style="font-size:${20 * k}px;font-weight:700;color:#333">Precio página</span><span style="font-size:${52 * k}px;font-weight:900;line-height:1.05;text-align:right">${formatCOP(p.precio_pagina)}</span>
+        <span style="font-size:${20 * k}px;font-weight:700;color:#333">${p.solo_lleno ? "Precio" : "Precio página"}</span><span style="font-size:${52 * k}px;font-weight:900;line-height:1.05;text-align:right">${formatCOP(p.precio_pagina)}</span>
       </div>
       ${tallas.length ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:${8 * k}px;margin-top:${12 * k}px">
         <span style="font-size:${22 * k}px;font-weight:700;color:#333">Tallas:</span>
@@ -138,7 +138,10 @@ export type ExportShowroomResult = { tipo: "pdf"; blob: Blob; nombre: string } |
 export async function generarCatalogoShowroom(
   productos: CatalogoShowroomProducto[], formato: FormatoCatalogoShowroom, titulo: string, fecha: string,
   onProgress: (actual: number, total: number) => void,
+  /** Nombre de la tienda para los archivos; sin él, Showroom. */
+  tienda = "Showroom",
 ): Promise<ExportShowroomResult> {
+  const prefijo = tienda.replace(/[\\/:*?"<>|·]+/g, "").trim().replace(/\s+/g, "-") || "Showroom";
   const imgs = await precargarShowroom(productos.map((p) => p.imagen ?? ""));
   const porPag = porPaginaShowroom(formato);
   const paginas: CatalogoShowroomProducto[][] = [];
@@ -158,13 +161,13 @@ export async function generarCatalogoShowroom(
         if (hh > 297) { w = (297 * 1080) / h; hh = 297; }
         doc.addImage(url, "JPEG", (210 - w) / 2, 0, w, hh);
       });
-      return { tipo: "pdf", blob: doc.output("blob"), nombre: `Catalogo-Showroom-Monastery-${slug}-${fecha}.pdf` };
+      return { tipo: "pdf", blob: doc.output("blob"), nombre: `Catalogo-${prefijo}-Monastery-${slug}-${fecha}.pdf` };
     }
     const files = await renderEnBloques(paginas.length, onProgress, async (i) => {
       const { html } = mosaicoShowroomHtml(paginas[i], imgs, { cols: 2, titulo, generado, pagina: i + 1, total: paginas.length, etiqueta: "Imagen" });
       const url = await renderPaginaShowroom(html, { pixelRatio: 1 });
       const blob = await (await fetch(url)).blob();
-      return new File([blob], `Showroom-Monastery-${slug}-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
+      return new File([blob], `${prefijo}-Monastery-${slug}-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
     });
     return { tipo: "imagenes", files };
   } finally {

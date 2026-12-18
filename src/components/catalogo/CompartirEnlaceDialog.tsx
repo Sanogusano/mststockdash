@@ -18,12 +18,12 @@ export const fechaHoraBogota = (iso: string) =>
 
 /**
  * Sin `cargarProductos`, `stockOrigen` ni `whatsapp` comparte el catálogo en línea como siempre.
- * CRM Tiendas los pasa para compartir el surtido de Showroom con el WhatsApp de la tienda.
+ * CRM Tiendas los pasa para compartir el surtido de la tienda (o de Showroom) con su WhatsApp; el servidor fuerza la tienda del usuario.
  */
 export function CompartirEnlaceDialog({ open, onOpenChange, params, seleccionados, titulo, cargarProductos, stockOrigen, whatsapp }: {
   open: boolean; onOpenChange: (o: boolean) => void; params: Record<string, unknown>;
   seleccionados: ProductoCompartible[]; titulo: string;
-  cargarProductos?: () => Promise<ProductoCompartible[]>; stockOrigen?: "showroom"; whatsapp?: string | null;
+  cargarProductos?: () => Promise<ProductoCompartible[]>; stockOrigen?: "showroom" | "tienda"; whatsapp?: string | null;
 }) {
   const [cargando, setCargando] = useState(false);
   const [res, setRes] = useState<{ url: string; slug: string; expira_en: string; productos: number } | null>(null);

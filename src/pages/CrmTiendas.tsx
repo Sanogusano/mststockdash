@@ -9,9 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { ROLES_ACTIVACION, ROL_CRM_TIENDA, TIENDAS_CRM, aperturas7d, mmss, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
+import { ROLES_ACTIVACION, ROL_CRM_TIENDA, TIENDA_SHOWROOM, aperturas7d, mmss, tiendaElegida, tituloCatalogoTienda, type ClienteCrm, type Freno } from "@/lib/crm-tiendas";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
-import { Aviso, Barra, cargarEnviados, errMsg, rpc, useEspera, useToastError } from "@/components/crm/comun";
+import { Aviso, Barra, cargarEnviados, cargarTiendasCrm, errMsg, rpc, useEspera, useToastError } from "@/components/crm/comun";
 import { ClientesTab } from "@/components/crm/ClientesTab";
 import { PrepararMensajeSheet } from "@/components/crm/PrepararMensaje";
 import { EnviadosTab } from "@/components/crm/EnviadosTab";
@@ -33,9 +33,11 @@ export default function CrmTiendasPage() {
 
   const soloTienda = role === ROL_CRM_TIENDA;
   const locUsuario = session?.user?.app_metadata?.location_id;
-  const location = soloTienda
-    ? (locUsuario ? String(locUsuario) : "")
-    : (TIENDAS_CRM.find((t) => t.id === sp.get("tienda")) ?? TIENDAS_CRM[0]).id;
+  // Quien elige tienda ve las que tienen el CRM activo; la tienda siempre usa la suya.
+  const tiendasQ = useQuery({ queryKey: ["crm-tiendas-activas"], enabled: !soloTienda, staleTime: 10 * 60 * 1000, queryFn: cargarTiendasCrm });
+  const tiendas = tiendasQ.data ?? (tiendasQ.isError ? [TIENDA_SHOWROOM] : []);
+  const cargandoTiendas = !soloTienda && tiendasQ.isLoading;
+  const location = soloTienda ? (locUsuario ? String(locUsuario) : "") : tiendaElegida(tiendas, sp.get("tienda"));
   const tab = TABS.includes(sp.get("tab") ?? "") ? sp.get("tab")! : "clientes";
 
   const nombreTienda = useQuery({
@@ -47,7 +49,8 @@ export default function CrmTiendasPage() {
       return (data?.[0]?.name as string | undefined) ?? null;
     },
   });
-  const tienda = nombreTienda.data ?? TIENDAS_CRM.find((t) => t.id === location)?.nombre ?? "Tienda";
+  const tienda = nombreTienda.data ?? tiendas.find((t) => t.id === location)?.nombre ?? "Tienda";
+  const tituloCatalogo = tituloCatalogoTienda(soloTienda, tienda);
 
   const segmento = useQuery({
     queryKey: ["crm-segmento", location],
@@ -108,19 +111,24 @@ export default function CrmTiendasPage() {
               <h1 className="truncate text-xl font-semibold text-foreground">CRM Tiendas · {tienda}</h1>
               <p className="text-sm text-muted-foreground">Reactiva clientes de la tienda por WhatsApp</p>
             </div>
-            {!soloTienda && (
+            {!soloTienda && tiendas.length > 0 && (
               <div className="ml-auto">
-                <Select value={location} onValueChange={(v) => cambiar({ tienda: v })}>
-                  <SelectTrigger aria-label="Tienda" className="h-11 w-48 text-base"><SelectValue /></SelectTrigger>
-                  <SelectContent>{TIENDAS_CRM.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}</SelectContent>
+                <Select value={location} onValueChange={(v) => { setCliente(null); cambiar({ tienda: v === TIENDA_SHOWROOM.id ? null : v }); }}>
+                  <SelectTrigger aria-label="Tienda" className="h-11 w-64 max-w-full text-base"><SelectValue /></SelectTrigger>
+                  <SelectContent>{tiendas.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             )}
           </header>
 
           <div className="w-full min-w-0 space-y-4 p-4 sm:p-6">
-            {!location ? (
-              <Aviso>Este usuario no tiene una tienda asignada. Pide a un administrador que la configure.</Aviso>
+            {tiendasQ.isError && (
+              <Aviso>No se pudo leer la lista de tiendas del CRM: {errMsg(tiendasQ.error)}. Por ahora solo se muestra Showroom.</Aviso>
+            )}
+            {cargandoTiendas ? (
+              <p className="text-base text-muted-foreground">Cargando tiendas…</p>
+            ) : !location ? (
+              <Aviso>{soloTienda ? "Este usuario no tiene una tienda asignada. Pide a un administrador que la configure." : "No hay tiendas con el CRM activo."}</Aviso>
             ) : (
               <>
                 <section aria-label="Resumen de la tienda" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -161,7 +169,7 @@ export default function CrmTiendasPage() {
                     <TabsTrigger value="clientes" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Clientes para contactar</TabsTrigger>
                     <TabsTrigger value="enviados" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Enviados</TabsTrigger>
                     <TabsTrigger value="biblioteca" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Biblioteca de piezas</TabsTrigger>
-                    <TabsTrigger value="catalogo" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">Catálogo Showroom</TabsTrigger>
+                    <TabsTrigger value="catalogo" className="px-4 py-2 text-base data-[state=active]:bg-slate-900 data-[state=active]:text-white">{tituloCatalogo}</TabsTrigger>
                   </TabsList>
                   <TabsContent value="clientes" className="pt-2">
                     <ClientesTab
@@ -171,9 +179,10 @@ export default function CrmTiendasPage() {
                   </TabsContent>
                   <TabsContent value="enviados" className="pt-2"><EnviadosTab location={location} /></TabsContent>
                   <TabsContent value="biblioteca" className="pt-2"><BibliotecaTab puedeCrearActivacion={!!role && ROLES_ACTIVACION.includes(role)} /></TabsContent>
-                  {/* Mismo Catálogo Showroom de Personal Shopper; aquí comparte con el surtido y el WhatsApp de la tienda. */}
+                  {/* Catálogo con el inventario de la tienda visible; comparte con su surtido y su WhatsApp. */}
                   <TabsContent value="catalogo" className="pt-2">
-                    <CatalogoShowroomContenido compartir={{ whatsapp: segmento.data?.whatsapp ?? null, listo: !!segmento.data }} />
+                    <CatalogoShowroomContenido key={location}
+                      compartir={{ whatsapp: segmento.data?.whatsapp ?? null, listo: !!segmento.data, location, titulo: tituloCatalogo, nombre: tienda }} />
                   </TabsContent>
                 </Tabs>
               </>

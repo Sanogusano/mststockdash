@@ -4,7 +4,7 @@ import { mosaicoShowroomHtml, precargarShowroom, renderPaginaShowroom, textoGene
 export async function generarFichaShowroomBlob(p: CatalogoShowroomProducto): Promise<Blob> {
   const imgs = await precargarShowroom(p.imagen ? [p.imagen] : []);
   try {
-    const { html } = mosaicoShowroomHtml([p], imgs, { cols: 1, k: 1.5, titulo: [p.categoria, p.coleccion].filter(Boolean).join(" · ") || "Catálogo Showroom", generado: textoGeneradoShowroom() });
+    const { html } = mosaicoShowroomHtml([p], imgs, { cols: 1, k: 1.5, titulo: [p.categoria, p.coleccion].filter(Boolean).join(" · ") || "Catálogo Monastery", generado: textoGeneradoShowroom() });
     const url = await renderPaginaShowroom(html, { pixelRatio: 1 });
     return await (await fetch(url)).blob();
   } finally {
