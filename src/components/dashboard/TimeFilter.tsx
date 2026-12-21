@@ -218,6 +218,58 @@ const presets: Preset[] = [...dayPresets, ...monthPresets];
 const MIN_DATE = new Date(2024, 0, 1);
 const isOutOfBounds = (date: Date) => date > new Date() || date < MIN_DATE;
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const CALENDAR_FORMATTERS = {
+  formatCaption: (month: Date) => capitalize(format(month, "LLLL yyyy", { locale: es })),
+  formatWeekdayName: (weekday: Date) => capitalize(format(weekday, "cccccc", { locale: es })),
+};
+
+const CALENDAR_LABELS = {
+  labelPrevious: () => "Ir al mes anterior",
+  labelNext: () => "Ir al mes siguiente",
+};
+
+const CALENDAR_CLASS_NAMES = {
+  caption_label: "text-sm font-semibold",
+  day_today: "border border-primary/30",
+  day_range_start: "day-range-start bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground rounded-l-md",
+  day_range_end: "day-range-end bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground rounded-r-md",
+  day_range_middle: "aria-selected:bg-primary/10 aria-selected:text-primary hover:bg-primary/10 hover:text-primary rounded-none",
+  cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-primary/5 [&:has([aria-selected])]:bg-primary/10 first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
+};
+
+export function formatDraftRangeSummary(range: DateRange | undefined): string {
+  if (!range?.from || !range.to) return "Elige la fecha final";
+  const days = differenceInCalendarDays(range.to, range.from) + 1;
+  return `Del ${format(range.from, "d MMM yyyy", { locale: es })} al ${format(range.to, "d MMM yyyy", { locale: es })} (${days} ${days === 1 ? "día" : "días"})`;
+}
+
+function YearChips({ visibleMonth, onChange }: { visibleMonth: Date; onChange: (year: number) => void }) {
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: currentYear - MIN_DATE.getFullYear() + 1 }, (_, index) => MIN_DATE.getFullYear() + index);
+  return (
+    <div className="flex flex-wrap gap-1 px-3 pb-1 pt-2" role="group" aria-label="Selección rápida de año">
+      {years.map((year) => (
+        <button
+          key={year}
+          type="button"
+          aria-pressed={visibleMonth.getFullYear() === year}
+          onClick={() => onChange(year)}
+          className={cn(
+            "min-w-12 rounded-md px-2.5 py-1 text-xs transition-colors",
+            visibleMonth.getFullYear() === year
+              ? "bg-primary/10 text-primary font-medium"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          {year}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** "1–24 nov 2025", "8–31 oct", "28 oct – 3 nov" (year only when not current year). */
 export function formatComparisonRange(from: Date, to: Date): string {
   const curYear = new Date().getFullYear();
@@ -284,11 +336,13 @@ interface TimeFilterProps {
 export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChange, customFrom: externalFrom, customTo: externalTo, onCustomRangeChange, compCustomFrom, compCustomTo, onCompCustomRangeChange }: TimeFilterProps) {
   const [compCalendar, setCompCalendar] = useState(false);
   const [compDraft, setCompDraft] = useState<DateRange | undefined>();
+  const [compMonth, setCompMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [internalFrom, setInternalFrom] = useState<Date | undefined>();
   const [internalTo, setInternalTo] = useState<Date | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [rangeDraft, setRangeDraft] = useState<DateRange | undefined>();
+  const [rangeMonth, setRangeMonth] = useState<Date>(() => startOfMonth(new Date()));
   const isMobile = useIsMobile();
   const [compOpen, setCompOpen] = useState(false);
 
@@ -307,7 +361,12 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
   };
 
   const handleCustomClick = () => {
-    setRangeDraft(isCustom ? { from: customFrom, to: customTo ?? customFrom } : undefined);
+    const draft = isCustom ? { from: customFrom, to: customTo ?? customFrom } : undefined;
+    const baseMonth = draft?.from
+      ? (isMobile ? draft.from : subMonths(draft.to ?? draft.from, 1))
+      : (isMobile ? new Date() : subMonths(new Date(), 1));
+    setRangeDraft(draft);
+    setRangeMonth(startOfMonth(baseMonth));
     setShowCalendar(true);
   };
 
@@ -359,13 +418,22 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
           {showCalendar ? (
             <div className="p-2">
               <p className="px-3 pt-1 text-xs font-semibold text-foreground">📅 Rango personalizado</p>
+              <YearChips
+                visibleMonth={rangeMonth}
+                onChange={(year) => setRangeMonth((month) => new Date(year, month.getMonth(), 1))}
+              />
               <Calendar
                 mode="range"
                 selected={rangeDraft}
                 onSelect={setRangeDraft}
+                month={rangeMonth}
+                onMonthChange={setRangeMonth}
                 numberOfMonths={isMobile ? 1 : 2}
-                defaultMonth={rangeDraft?.from ? (isMobile ? rangeDraft.from : subMonths(rangeDraft.to ?? rangeDraft.from, 1)) : (isMobile ? new Date() : subMonths(new Date(), 1))}
-                captionLayout="dropdown-buttons"
+                locale={es}
+                weekStartsOn={1}
+                formatters={CALENDAR_FORMATTERS}
+                labels={CALENDAR_LABELS}
+                classNames={CALENDAR_CLASS_NAMES}
                 fromYear={2024}
                 toYear={new Date().getFullYear()}
                 fromDate={MIN_DATE}
@@ -374,6 +442,9 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
                 initialFocus
                 className={cn("p-3 pointer-events-auto")}
               />
+              <p className="px-3 pb-2 text-xs text-muted-foreground" aria-live="polite">
+                {formatDraftRangeSummary(rangeDraft)}
+              </p>
               <div className="flex justify-end gap-2 px-3 pb-2">
                 <button onClick={() => setShowCalendar(false)} className="px-3 py-1.5 text-xs rounded-md text-muted-foreground hover:bg-muted">Cancelar</button>
                 <button
@@ -440,13 +511,38 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
             {compCalendar ? (
               <div className="p-2">
                 <p className="px-3 pt-1 text-xs font-semibold text-foreground">📅 Rango de comparación</p>
+                <YearChips
+                  visibleMonth={compMonth}
+                  onChange={(year) => setCompMonth((month) => new Date(year, month.getMonth(), 1))}
+                />
+                <div className="flex flex-wrap gap-1 px-3 pb-1">
+                  {(["year1", "year2"] as const).map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => {
+                        const range = resolveComparisonRange(isCustom ? CUSTOM_SENTINEL : value, period, customFrom, customTo);
+                        setCompDraft(range);
+                        setCompMonth(startOfMonth(range.from));
+                      }}
+                      className="rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      Mismo periodo {from.getFullYear() - (period === "year1" ? 1 : 2)}
+                    </button>
+                  ))}
+                </div>
                 <Calendar
                   mode="range"
                   selected={compDraft}
                   onSelect={setCompDraft}
+                  month={compMonth}
+                  onMonthChange={setCompMonth}
                   numberOfMonths={isMobile ? 1 : 2}
-                  defaultMonth={compDraft?.from ?? (isMobile ? new Date() : subMonths(new Date(), 1))}
-                  captionLayout="dropdown-buttons"
+                  locale={es}
+                  weekStartsOn={1}
+                  formatters={CALENDAR_FORMATTERS}
+                  labels={CALENDAR_LABELS}
+                  classNames={CALENDAR_CLASS_NAMES}
                   fromYear={2024}
                   toYear={new Date().getFullYear()}
                   fromDate={MIN_DATE}
@@ -455,6 +551,9 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
                   initialFocus
                   className={cn("p-3 pointer-events-auto")}
                 />
+                <p className="px-3 pb-2 text-xs text-muted-foreground" aria-live="polite">
+                  {formatDraftRangeSummary(compDraft)}
+                </p>
                 <div className="flex justify-end gap-2 px-3 pb-2">
                   <button onClick={() => setCompCalendar(false)} className="px-3 py-1.5 text-xs rounded-md text-muted-foreground hover:bg-muted">Cancelar</button>
                   <button
@@ -487,7 +586,10 @@ export function TimeFilter({ value, onChange, comparisonPeriod, onComparisonChan
                   key={opt.value}
                   onClick={() => {
                     if (opt.value === "custom") {
-                      setCompDraft(compCustomFrom && compCustomTo ? { from: compCustomFrom, to: compCustomTo } : undefined);
+                      const draft = compCustomFrom && compCustomTo ? { from: compCustomFrom, to: compCustomTo } : undefined;
+                      const baseMonth = draft?.from ?? (isMobile ? new Date() : subMonths(new Date(), 1));
+                      setCompDraft(draft);
+                      setCompMonth(startOfMonth(baseMonth));
                       setCompCalendar(true);
                       return;
                     }
