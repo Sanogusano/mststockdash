@@ -4125,6 +4125,49 @@ export type Database = {
         }
         Relationships: []
       }
+      philip_uso: {
+        Row: {
+          consultas: Json | null
+          costo_usd: number | null
+          creado_en: string
+          email: string | null
+          error: string | null
+          id: number
+          pregunta: string | null
+          respuesta: string | null
+          tokens_entrada: number | null
+          tokens_salida: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          consultas?: Json | null
+          costo_usd?: number | null
+          creado_en?: string
+          email?: string | null
+          error?: string | null
+          id?: number
+          pregunta?: string | null
+          respuesta?: string | null
+          tokens_entrada?: number | null
+          tokens_salida?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          consultas?: Json | null
+          costo_usd?: number | null
+          creado_en?: string
+          email?: string | null
+          error?: string | null
+          id?: number
+          pregunta?: string | null
+          respuesta?: string | null
+          tokens_entrada?: number | null
+          tokens_salida?: number | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       precio_lote: {
         Row: {
           aprobado_en: string | null
@@ -8730,6 +8773,11 @@ export type Database = {
         Args: { p_origen_netsuite_id: number }
         Returns: number
       }
+      philip_esquema: {
+        Args: { p_filtro?: string; p_tabla?: string }
+        Returns: Json
+      }
+      philip_sql: { Args: { p_sql: string }; Returns: Json }
       precio_lote_aprobar: {
         Args: { p_lote: number }
         Returns: {
