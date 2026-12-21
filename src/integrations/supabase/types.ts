@@ -7584,6 +7584,34 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      v_nc_tienda: {
+        Row: {
+          factura_tranid: string | null
+          fecha: string | null
+          location_id: string | null
+          nc_con_iva: number | null
+          nc_sin_iva: number | null
+          tranid: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          factura_tranid?: string | null
+          fecha?: string | null
+          location_id?: string | null
+          nc_con_iva?: never
+          nc_sin_iva?: never
+          tranid?: string | null
+        }
+        Update: {
+          factura_tranid?: string | null
+          fecha?: string | null
+          location_id?: string | null
+          nc_con_iva?: never
+          nc_sin_iva?: never
+          tranid?: string | null
+        }
+        Relationships: []
+      }
       v_pedidos_online_sin_so: {
         Row: {
           creado: string | null
@@ -8778,6 +8806,18 @@ export type Database = {
         Returns: Json
       }
       philip_sql: { Args: { p_sql: string }; Returns: Json }
+      philip_venta_diaria: {
+        Args: { p_desde: string; p_hasta: string }
+        Returns: {
+          fecha: string
+          nombre: string
+          pedidos: number
+          tipo: string
+          unidades: number
+          venta_neta: number
+          zona: string
+        }[]
+      }
       precio_lote_aprobar: {
         Args: { p_lote: number }
         Returns: {
