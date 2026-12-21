@@ -17,6 +17,7 @@ import {
 } from "@/lib/casos-cambios";
 import { errMsg, useParamsUrl } from "./useParamsUrl";
 import { GenerarNotaCredito, NotasCreditoGeneradas } from "./NotaCredito";
+import { BotonImprimirNotaCredito } from "./ImprimirNotaCredito";
 import { RevisarContenidoSheet } from "./RevisarContenido";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -132,6 +133,11 @@ export function CasosTab() {
                         : <span className="hidden sm:inline">—</span>}
                     </span>
                   </button>
+                  {c.nc_ns_numero && (
+                    <div className="flex justify-end border-t border-border/60 bg-muted/10 px-4 py-1.5">
+                      <BotonImprimirNotaCredito numero={c.nc_ns_numero} compacto />
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -179,6 +185,7 @@ function DetalleCaso({ caso: c, alRevisar }: { caso: Caso; alRevisar: () => void
           <Button type="button" className="w-full" onClick={alRevisar}>Revisar contenido</Button>
         )}
         <GenerarNotaCredito caso={c} />
+        <BotonImprimirNotaCredito numero={c.nc_ns_numero} />
       </SheetHeader>
 
       <Seccion titulo="Línea de tiempo">

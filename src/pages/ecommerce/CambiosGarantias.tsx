@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { cn } from "@/lib/utils";
 import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";
 import { AnalisisTab } from "@/components/ecommerce/cambios/AnalisisTab";
+import { ImprimirNotaPorNumero } from "@/components/ecommerce/cambios/ImprimirNotaCredito";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
 
 const PESTANAS = [
@@ -29,6 +30,7 @@ export default function CambiosGarantiasPage() {
                 <p className="text-xs text-muted-foreground">Monitor de cambios, tallas y garantías</p>
               </div>
             </div>
+            <ImprimirNotaPorNumero />
           </header>
 
           <div className="p-4 sm:p-6 space-y-4 min-w-0">
