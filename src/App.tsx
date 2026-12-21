@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ProtectedRoute, RedirigeCrmTienda } from "@/components/ProtectedRoute";
+import { PhilipChat } from "@/components/philip/PhilipChat";
 import { RequirePermission } from "@/components/RequirePermission";
 import Index from "./pages/Index";
 import MayoristasPage from "./pages/Mayoristas";
@@ -195,6 +196,7 @@ const App = () => (
 
           <Route path="*" element={<RedirigeCrmTienda><NotFound /></RedirigeCrmTienda>} />
         </Routes>
+        <PhilipChat />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
