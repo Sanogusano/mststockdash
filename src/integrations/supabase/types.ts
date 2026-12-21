@@ -6885,6 +6885,43 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      netsuite_items_sku: {
+        Row: {
+          coleccion: string | null
+          coleccion_sku: string | null
+          coleccion_temporada: string | null
+          color: string | null
+          composicion: string | null
+          costo: number | null
+          costo_promedio: number | null
+          creado_en_ns: string | null
+          es_inactivo: boolean | null
+          fecha_ingreso: string | null
+          genero: string | null
+          item_id: string | null
+          item_type: string | null
+          linea: string | null
+          modificado_en_ns: string | null
+          n_activos: number | null
+          n_articulos: number | null
+          nombre: string | null
+          nombre_mostrar: string | null
+          parent_id: string | null
+          proveedor: string | null
+          referencia: string | null
+          sincronizado_en: string | null
+          sku: string | null
+          sku_raw: string | null
+          sub_tipo: string | null
+          talla: string | null
+          talla_mx: string | null
+          tipo: string | null
+          ultimo_precio_compra: number | null
+          upc: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       producto_360: {
         Row: {
           anio: number | null
