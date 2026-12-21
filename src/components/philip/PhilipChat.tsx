@@ -44,8 +44,8 @@ export function saludoPhilip(nombre: string | null | undefined, ahora = new Date
   return primero ? `${saludo}, ${primero}` : saludo;
 }
 
-function Avatar({ pequeno = false }: { pequeno?: boolean }) {
-  return <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground", pequeno ? "h-6 w-6 text-xs" : "h-9 w-9 text-sm")}>P</span>;
+function Avatar({ tamanho = "panel" }: { tamanho?: "flotante" | "panel" | "pequeno" }) {
+  return <img alt="" aria-hidden="true" src={`/philip/philip-avatar-${tamanho === "pequeno" ? 128 : 512}.png`} className={cn("shrink-0 rounded-full object-contain", tamanho === "flotante" ? "h-14 w-14" : tamanho === "pequeno" ? "h-7 w-7" : "h-10 w-10")} />;
 }
 
 function Pensando() {
@@ -55,7 +55,7 @@ function Pensando() {
     return () => clearInterval(reloj);
   }, []);
   return <div role="status" className="flex items-start gap-2.5 text-sm text-muted-foreground">
-    <Avatar pequeno />
+    <Avatar tamanho="pequeno" />
     <div className="space-y-2 pt-0.5">
       <p>{FRASES[frase]}</p>
       <span className="flex gap-1" aria-hidden="true">{[0, 150, 300].map(d => <span key={d} className="h-1 w-1 animate-bounce rounded-full bg-primary motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />)}</span>
@@ -160,7 +160,7 @@ function Burbuja({ m, reintentar, pendiente }: { m: MensajePhilip; reintentar: (
     <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-muted/60 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">{m.content}</div>
   </div>;
   return <div className="flex min-w-0 items-start gap-2.5">
-    <Avatar pequeno />
+    <Avatar tamanho="pequeno" />
     <div className="min-w-0 flex-1 space-y-2">
       {m.error ? <div role="alert" className="space-y-2 text-sm leading-7 text-foreground">
         <p>{ERROR_HUMANO}</p>
@@ -232,11 +232,11 @@ function Panel({ userId }: { userId: string }) {
     return (
       <button
         type="button"
+        aria-label="Philip"
         onClick={() => setAbierto(true)}
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 print:hidden"
+        className="fixed bottom-4 right-4 z-40 inline-flex h-14 w-14 items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 print:hidden"
       >
-        <Avatar pequeno />
-        Philip
+        <Avatar tamanho="flotante" />
       </button>
     );
   }
