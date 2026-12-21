@@ -1,5 +1,24 @@
 /** Reglas puras de "Recibir paquetes" y de la revisión de contenido de Cambios y Garantías. */
 export const FORMATOS_ESCANER = ["CODE_128", "CODE_39", "ITF", "QR_CODE"] as const;
+export const ERROR_FOTO_GUIA = "No pudimos leer el código. Escribe el número de guía (está debajo del código de barras)";
+
+/** Convierte los errores técnicos de getUserMedia en una acción clara para quien recibe. */
+export function mensajeErrorCamara(error: unknown): string {
+  const e = error as { name?: string; message?: string } | null;
+  const nombre = String(e?.name ?? "");
+  const texto = String(e?.message ?? error ?? "").toLowerCase();
+  if (["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(nombre) || /permission|permiso|denied/.test(texto)) {
+    return "Activa el permiso de cámara para Selliq en tu navegador";
+  }
+  if (["NotReadableError", "TrackStartError", "AbortError"].includes(nombre) || /already in use|ocupada|could not start video/.test(texto)) {
+    return "La cámara está ocupada por otra aplicación. Ciérrala y vuelve a intentarlo.";
+  }
+  if (["NotFoundError", "DevicesNotFoundError", "OverconstrainedError", "NotSupportedError"].includes(nombre) || /not found|no camera|sin cámara|not supported/.test(texto)) {
+    return "No encontramos una cámara disponible en este navegador. Escribe el número de guía abajo.";
+  }
+  return "No pudimos abrir la cámara. Revisa el permiso e inténtalo de nuevo, o escribe el número de guía abajo.";
+}
+
 export const ACCION_REVISAR = "Revisar contenido";
 export const ACCION_NOVEDAD = "Novedad en el contenido";
 

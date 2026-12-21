@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), invoke: vi.fn(), tabla: vi.fn(), filtro: vi.fn(), role: "personal_shopper",
-  lector: { start: vi.fn(), stop: vi.fn(), clear: vi.fn(), opciones: null as unknown, isScanning: true },
+  lector: {
+    start: vi.fn(), stop: vi.fn(), clear: vi.fn(), scanFile: vi.fn(), apply: vi.fn(), capabilities: vi.fn(),
+    opciones: null as unknown, opcionesFoto: null as unknown,
+  },
 }));
 vi.mock("@/integrations/supabase/client", () => {
   const consulta = (t: string) => {
@@ -26,11 +29,17 @@ vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { ch
 vi.mock("html5-qrcode", () => ({
   Html5QrcodeSupportedFormats: { QR_CODE: 0, CODE_39: 4, CODE_128: 5, ITF: 8 },
   Html5Qrcode: class {
-    isScanning = true;
-    constructor(_id: string, o: unknown) { mocks.lector.opciones = o; }
-    start(...a: unknown[]) { return mocks.lector.start(...a); }
+    isScanning = false;
+    constructor(id: string, o: unknown) {
+      if (id === "lector-guias") mocks.lector.opciones = o;
+      else mocks.lector.opcionesFoto = o;
+    }
+    start(...a: unknown[]) { this.isScanning = true; return mocks.lector.start(...a); }
     stop() { this.isScanning = false; return mocks.lector.stop(); }
     clear() { mocks.lector.clear(); }
+    scanFile(...a: unknown[]) { return mocks.lector.scanFile(...a); }
+    getRunningTrackCapabilities() { return mocks.lector.capabilities(); }
+    applyVideoConstraints(...a: unknown[]) { return mocks.lector.apply(...a); }
   },
 }));
 import RecibirPaquetesPage from "@/pages/ecommerce/RecibirPaquetes";
@@ -65,7 +74,13 @@ beforeEach(() => {
   mocks.lector.start.mockReset().mockResolvedValue(undefined);
   mocks.lector.stop.mockReset().mockResolvedValue(undefined);
   mocks.lector.clear.mockReset();
+  mocks.lector.scanFile.mockReset().mockResolvedValue("7001234567");
+  mocks.lector.apply.mockReset().mockResolvedValue(undefined);
+  mocks.lector.capabilities.mockReset().mockReturnValue({ torch: false });
+  mocks.lector.opciones = null;
+  mocks.lector.opcionesFoto = null;
   Object.defineProperty(navigator, "vibrate", { value: vi.fn(), configurable: true });
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
 });
 afterEach(cleanup);
 
@@ -98,19 +113,76 @@ describe("reglas de revisión", () => {
   });
 });
 
-it("escanea con la cámara trasera y los cuatro formatos; al leer vibra, detiene la cámara y recibe el paquete", async () => {
+it("escanea con la cámara trasera en alta resolución y los cuatro formatos; al leer vibra, detiene la cámara y recibe el paquete", async () => {
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
   await waitFor(() => expect(mocks.lector.start).toHaveBeenCalled());
-  expect(mocks.lector.opciones).toMatchObject({ formatsToSupport: [5, 4, 8, 0] });
-  const [camara, , alLeer] = mocks.lector.start.mock.calls[0];
-  expect(camara).toEqual({ facingMode: "environment" });
+  expect(mocks.lector.opciones).toMatchObject({
+    formatsToSupport: [5, 4, 8, 0], experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+  });
+  expect(mocks.lector.opcionesFoto).toMatchObject({
+    formatsToSupport: [5, 4, 8, 0], experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+  });
+  const [camara, configuracion, alLeer] = mocks.lector.start.mock.calls[0];
+  const altaResolucion = { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
+  expect(camara).toEqual(altaResolucion);
+  expect(configuracion).toMatchObject({ fps: 15, videoConstraints: altaResolucion });
+  expect(configuracion.qrbox(1000, 400)).toEqual({ width: 950, height: 140 });
+  expect(configuracion.qrbox(1000, 100)).toEqual({ width: 950, height: 50 });
+  expect(configuracion.qrbox(0, 0)).toEqual({ width: 50, height: 50 });
   await alLeer("7001234567");
   await alLeer("7001234567");
   expect(navigator.vibrate).toHaveBeenCalledWith(100);
   expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
   expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
   expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "7001234567" }]);
+});
+
+it("lee una foto con los mismos formatos y recibe exactamente el mismo caso", async () => {
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  const botonFoto = await screen.findByRole("button", { name: "Tomar foto de la guía" });
+  await waitFor(() => expect(botonFoto).toBeEnabled());
+  const archivo = new File(["guia"], "guia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Seleccionar foto de la guía"), { target: { files: [archivo] } });
+  expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
+  expect(mocks.lector.scanFile).toHaveBeenCalledWith(archivo, false);
+  expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "7001234567" }]);
+});
+
+it("si la foto no se lee, explica dónde está la guía, cierra la cámara y enfoca el campo manual", async () => {
+  mocks.lector.scanFile.mockRejectedValueOnce(new Error("No code found"));
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  await waitFor(() => expect(mocks.lector.start).toHaveBeenCalled());
+  const archivo = new File(["sin codigo"], "guia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Seleccionar foto de la guía"), { target: { files: [archivo] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos leer el código. Escribe el número de guía (está debajo del código de barras)");
+  await waitFor(() => expect(screen.getByLabelText(/¿No lee\?/)).toHaveFocus());
+  expect(screen.getByRole("button", { name: "Escanear guía" })).toBeInTheDocument();
+  expect(llamadas("recibir_paquete")).toEqual([]);
+});
+
+it("muestra la linterna solo si la cámara la soporta y permite encenderla y apagarla", async () => {
+  mocks.lector.capabilities.mockReturnValue({ torch: true });
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Encender linterna" }));
+  await waitFor(() => expect(mocks.lector.apply).toHaveBeenCalledWith({ advanced: [{ torch: true }] }));
+  fireEvent.click(await screen.findByRole("button", { name: "Apagar linterna" }));
+  await waitFor(() => expect(mocks.lector.apply).toHaveBeenLastCalledWith({ advanced: [{ torch: false }] }));
+});
+
+it.each([
+  ["NotAllowedError", "Activa el permiso de cámara para Selliq en tu navegador"],
+  ["NotReadableError", "La cámara está ocupada por otra aplicación. Ciérrala y vuelve a intentarlo."],
+  ["NotFoundError", "No encontramos una cámara disponible en este navegador. Escribe el número de guía abajo."],
+])("explica el error de cámara %s sin bloquear la digitación", async (nombre, mensaje) => {
+  mocks.lector.start.mockRejectedValueOnce({ name: nombre });
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(mensaje);
+  expect(screen.getByLabelText(/¿No lee\?/)).toBeEnabled();
 });
 
 it("digitando la guía muestra la tarjeta verde con ticket, cliente, pedido y prendas esperadas", async () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ScanLine, Search, X } from "lucide-react";
@@ -48,8 +48,10 @@ export default function RecibirPaquetesPage() {
   const [, cambiar] = useParamsUrl();
   const [escaneando, setEscaneando] = useState(false);
   const [errorCamara, setErrorCamara] = useState<string | null>(null);
+  const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [codigo, setCodigo] = useState("");
+  const manualRef = useRef<HTMLInputElement>(null);
 
   const recibir = useMutation({
     mutationFn: async (v: { codigo: string; forzar?: boolean }) => {
@@ -69,7 +71,12 @@ export default function RecibirPaquetesPage() {
     setCodigo(limpio);
     recibir.mutate({ codigo: limpio, forzar });
   };
-  const escanear = () => { recibir.reset(); setErrorCamara(null); setEscaneando(true); };
+  const escanear = () => { recibir.reset(); setErrorCamara(null); setErrorFoto(null); setEscaneando(true); };
+  const fotoFallida = (mensaje: string) => {
+    setEscaneando(false);
+    setErrorFoto(mensaje);
+    window.requestAnimationFrame(() => manualRef.current?.focus());
+  };
   const revisar = (id: string) => cambiar({ revisar: id });
 
   const mios = useQuery({
@@ -112,6 +119,7 @@ export default function RecibirPaquetesPage() {
                   <Escaner
                     onCodigo={(c) => { setEscaneando(false); buscar(c); }}
                     onError={(m) => { setEscaneando(false); setErrorCamara(m); }}
+                    onFotoError={fotoFallida}
                   />
                   <p className="text-center text-sm text-muted-foreground">Apunta la cámara al código de barras de la guía.</p>
                   <Button type="button" variant="outline" className={grande} onClick={() => setEscaneando(false)}>
@@ -125,14 +133,19 @@ export default function RecibirPaquetesPage() {
               )}
               {errorCamara && (
                 <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  No se pudo abrir la cámara: {errorCamara}. Digita la guía abajo.
+                  {errorCamara}
+                </p>
+              )}
+              {errorFoto && (
+                <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  {errorFoto}
                 </p>
               )}
 
               <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); buscar(manual); }}>
                 <label htmlFor="guia-manual" className="block text-sm font-medium text-foreground">¿No lee? Digita la guía o el #R del ticket</label>
                 <div className="flex gap-2">
-                  <Input id="guia-manual" className="h-12 text-base" autoComplete="off" autoCapitalize="characters" inputMode="text"
+                  <Input ref={manualRef} id="guia-manual" className="h-12 text-base" autoComplete="off" autoCapitalize="characters" inputMode="text"
                     value={manual} onChange={(e) => setManual(e.target.value)} />
                   <Button type="submit" className="h-12 px-5 text-base" disabled={!manual.trim() || recibir.isPending}>
                     <Search className="h-4 w-4 mr-2" /> Buscar
