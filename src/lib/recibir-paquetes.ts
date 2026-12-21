@@ -1,5 +1,13 @@
 /** Reglas puras de "Recibir paquetes" y de la revisión de contenido de Cambios y Garantías. */
-export const FORMATOS_ESCANER = ["CODE_128", "CODE_39", "ITF", "QR_CODE"] as const;
+export const FORMATOS_DETECTOR = ["code_128", "code_39", "itf", "qr_code", "data_matrix", "pdf417"] as const;
+export const AVISO_FRANJA = "Pon el código de barras dentro de la franja";
+export const AVISO_NO_LEE = "¿No lee? Acerca la guía, evita reflejos o toma una foto";
+
+/** Diagnóstico bajo el video: resolución real de la cámara y, tras 10 segundos sin lectura, el consejo. */
+export function textoDiagnostico(ancho: number | null | undefined, alto: number | null | undefined, lento: boolean): string {
+  const camara = ancho && alto ? `cámara ${ancho}×${alto}` : "abriendo cámara";
+  return lento ? `${AVISO_NO_LEE} (${camara})` : `Leyendo… (${camara})`;
+}
 export const ERROR_FOTO_GUIA = "No pudimos leer el código. Escribe el número de guía (está debajo del código de barras)";
 
 /** Convierte los errores técnicos de getUserMedia en una acción clara para quien recibe. */

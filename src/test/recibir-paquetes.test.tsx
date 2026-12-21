@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), invoke: vi.fn(), tabla: vi.fn(), filtro: vi.fn(), role: "personal_shopper",
   lector: {
-    start: vi.fn(), stop: vi.fn(), clear: vi.fn(), scanFile: vi.fn(), apply: vi.fn(), capabilities: vi.fn(),
-    opciones: null as unknown, opcionesFoto: null as unknown,
+    getUserMedia: vi.fn(), detect: vi.fn(), stop: vi.fn(), apply: vi.fn(), capabilities: vi.fn(), bitmap: vi.fn(),
+    opciones: null as unknown,
   },
 }));
 vi.mock("@/integrations/supabase/client", () => {
@@ -26,25 +26,16 @@ vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1
 vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: false, loading: false }) }));
 vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
-vi.mock("html5-qrcode", () => ({
-  Html5QrcodeSupportedFormats: { QR_CODE: 0, CODE_39: 4, CODE_128: 5, ITF: 8 },
-  Html5Qrcode: class {
-    isScanning = false;
-    constructor(id: string, o: unknown) {
-      if (id === "lector-guias") mocks.lector.opciones = o;
-      else mocks.lector.opcionesFoto = o;
-    }
-    start(...a: unknown[]) { this.isScanning = true; return mocks.lector.start(...a); }
-    stop() { this.isScanning = false; return mocks.lector.stop(); }
-    clear() { mocks.lector.clear(); }
-    scanFile(...a: unknown[]) { return mocks.lector.scanFile(...a); }
-    getRunningTrackCapabilities() { return mocks.lector.capabilities(); }
-    applyVideoConstraints(...a: unknown[]) { return mocks.lector.apply(...a); }
+vi.mock("barcode-detector/ponyfill", () => ({
+  prepareZXingModule: vi.fn(),
+  BarcodeDetector: class {
+    constructor(o: unknown) { mocks.lector.opciones = o; }
+    detect(...a: unknown[]) { return mocks.lector.detect(...a); }
   },
 }));
 import RecibirPaquetesPage from "@/pages/ecommerce/RecibirPaquetes";
 import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";
-import { comentarioObligatorio, cuerpoRevision, difiereDelCliente, marcasIniciales, nombreAsignado, puedeGuardarRevision } from "@/lib/recibir-paquetes";
+import { textoDiagnostico, comentarioObligatorio, cuerpoRevision, difiereDelCliente, marcasIniciales, nombreAsignado, puedeGuardarRevision } from "@/lib/recibir-paquetes";
 
 const prendas = [
   { producto_id: "p1", nombre: "SHORT NEGRO M", motivo: "Cambio de talla", grupo: "Talla", comentario: "Me quedó grande", revision: null },
@@ -71,16 +62,22 @@ beforeEach(() => {
   mocks.invoke.mockReset();
   mocks.filtro.mockReset();
   mocks.tabla.mockReset().mockResolvedValue({ data: [], error: null });
-  mocks.lector.start.mockReset().mockResolvedValue(undefined);
-  mocks.lector.stop.mockReset().mockResolvedValue(undefined);
-  mocks.lector.clear.mockReset();
-  mocks.lector.scanFile.mockReset().mockResolvedValue("7001234567");
+  const pista = {
+    stop: mocks.lector.stop, applyConstraints: mocks.lector.apply, getCapabilities: mocks.lector.capabilities,
+    getSettings: () => ({ width: 1920, height: 1080 }),
+  };
+  mocks.lector.getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [pista], getVideoTracks: () => [pista] });
+  mocks.lector.detect.mockReset().mockImplementation(async (origen: unknown) => (origen instanceof HTMLVideoElement ? [] : [{ rawValue: "7001234567" }]));
+  mocks.lector.stop.mockReset();
   mocks.lector.apply.mockReset().mockResolvedValue(undefined);
   mocks.lector.capabilities.mockReset().mockReturnValue({ torch: false });
+  mocks.lector.bitmap.mockReset().mockResolvedValue({ close: vi.fn() });
   mocks.lector.opciones = null;
-  mocks.lector.opcionesFoto = null;
+  vi.stubGlobal("createImageBitmap", mocks.lector.bitmap);
+  Object.defineProperty(HTMLMediaElement.prototype, "play", { value: vi.fn().mockResolvedValue(undefined), configurable: true });
+  Object.defineProperty(HTMLMediaElement.prototype, "readyState", { value: 4, configurable: true });
   Object.defineProperty(navigator, "vibrate", { value: vi.fn(), configurable: true });
-  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: mocks.lector.getUserMedia }, configurable: true });
 });
 afterEach(cleanup);
 
@@ -113,32 +110,29 @@ describe("reglas de revisión", () => {
   });
 });
 
-it("escanea con la cámara trasera en alta resolución y los cuatro formatos; al leer vibra, detiene la cámara y recibe el paquete", async () => {
+it("abre la cámara trasera en alta resolución con los seis formatos; al leer vibra, detiene la cámara y recibe el paquete", async () => {
+  mocks.lector.detect.mockResolvedValueOnce([]).mockResolvedValueOnce([{ rawValue: "" }]).mockResolvedValue([{ rawValue: "7001234567" }]);
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
-  await waitFor(() => expect(mocks.lector.start).toHaveBeenCalled());
-  expect(mocks.lector.opciones).toMatchObject({
-    formatsToSupport: [5, 4, 8, 0], experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+  expect(await screen.findByText("Leyendo… (cámara 1920×1080)")).toBeInTheDocument();
+  expect(screen.getByText("Pon el código de barras dentro de la franja")).toBeInTheDocument();
+  const video = screen.getByTestId("lector-guias").querySelector("video")!;
+  expect(video.playsInline).toBe(true);
+  expect(video.muted).toBe(true);
+  expect(video.autoplay).toBe(true);
+  expect(mocks.lector.getUserMedia).toHaveBeenCalledWith({
+    video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
   });
-  expect(mocks.lector.opcionesFoto).toMatchObject({
-    formatsToSupport: [5, 4, 8, 0], experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-  });
-  const [camara, configuracion, alLeer] = mocks.lector.start.mock.calls[0];
-  const altaResolucion = { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
-  expect(camara).toEqual(altaResolucion);
-  expect(configuracion).toMatchObject({ fps: 15, videoConstraints: altaResolucion });
-  expect(configuracion.qrbox(1000, 400)).toEqual({ width: 950, height: 140 });
-  expect(configuracion.qrbox(1000, 100)).toEqual({ width: 950, height: 50 });
-  expect(configuracion.qrbox(0, 0)).toEqual({ width: 50, height: 50 });
-  await alLeer("7001234567");
-  await alLeer("7001234567");
+  expect(await screen.findByText("Paquete recibido · asignado a ti", {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(mocks.lector.opciones).toEqual({ formats: ["code_128", "code_39", "itf", "qr_code", "data_matrix", "pdf417"] });
+  expect(mocks.lector.detect).toHaveBeenCalledTimes(3);
+  expect(mocks.lector.detect.mock.calls[0][0]).toBe(video);
   expect(navigator.vibrate).toHaveBeenCalledWith(100);
   expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
   expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "7001234567" }]);
 });
 
-it("lee una foto con los mismos formatos y recibe exactamente el mismo caso", async () => {
+it("lee una foto con el mismo detector y recibe exactamente el mismo caso", async () => {
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
   const botonFoto = await screen.findByRole("button", { name: "Tomar foto de la guía" });
@@ -146,24 +140,28 @@ it("lee una foto con los mismos formatos y recibe exactamente el mismo caso", as
   const archivo = new File(["guia"], "guia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Seleccionar foto de la guía"), { target: { files: [archivo] } });
   expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
-  expect(mocks.lector.scanFile).toHaveBeenCalledWith(archivo, false);
+  expect(mocks.lector.bitmap).toHaveBeenCalledWith(archivo);
+  expect(mocks.lector.detect).toHaveBeenCalledWith(await mocks.lector.bitmap.mock.results[0].value);
+  expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
   expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "7001234567" }]);
 });
 
 it("si la foto no se lee, explica dónde está la guía, cierra la cámara y enfoca el campo manual", async () => {
-  mocks.lector.scanFile.mockRejectedValueOnce(new Error("No code found"));
+  mocks.lector.detect.mockResolvedValue([]);
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
-  await waitFor(() => expect(mocks.lector.start).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Tomar foto de la guía" })).toBeEnabled());
   const archivo = new File(["sin codigo"], "guia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Seleccionar foto de la guía"), { target: { files: [archivo] } });
   expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos leer el código. Escribe el número de guía (está debajo del código de barras)");
   await waitFor(() => expect(screen.getByLabelText(/¿No lee\?/)).toHaveFocus());
   expect(screen.getByRole("button", { name: "Escanear guía" })).toBeInTheDocument();
+  expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
   expect(llamadas("recibir_paquete")).toEqual([]);
 });
 
 it("muestra la linterna solo si la cámara la soporta y permite encenderla y apagarla", async () => {
+  mocks.lector.detect.mockResolvedValue([]);
   mocks.lector.capabilities.mockReturnValue({ torch: true });
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
@@ -173,12 +171,45 @@ it("muestra la linterna solo si la cámara la soporta y permite encenderla y apa
   await waitFor(() => expect(mocks.lector.apply).toHaveBeenLastCalledWith({ advanced: [{ torch: false }] }));
 });
 
+it("al cerrar la cámara detiene siempre la cámara y deja de leer", async () => {
+  mocks.lector.detect.mockResolvedValue([]);
+  pintar();
+  fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+  await waitFor(() => expect(mocks.lector.detect).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: /Cerrar cámara/ }));
+  expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
+  const lecturas = mocks.lector.detect.mock.calls.length;
+  await new Promise((r) => setTimeout(r, 400));
+  expect(mocks.lector.detect.mock.calls.length).toBe(lecturas);
+  expect(llamadas("recibir_paquete")).toEqual([]);
+});
+
+it("el diagnóstico muestra la resolución real y, a los 10 segundos sin lectura, el consejo", () => {
+  expect(textoDiagnostico(1280, 720, false)).toBe("Leyendo… (cámara 1280×720)");
+  expect(textoDiagnostico(1280, 720, true)).toBe("¿No lee? Acerca la guía, evita reflejos o toma una foto (cámara 1280×720)");
+  expect(textoDiagnostico(null, null, false)).toBe("Leyendo… (abriendo cámara)");
+});
+
+it("tras 10 segundos sin leer muestra el consejo bajo el video", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    mocks.lector.detect.mockResolvedValue([]);
+    pintar();
+    fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
+    expect(await screen.findByText("Leyendo… (cámara 1920×1080)")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await screen.findByTestId("diagnostico-lector")).toHaveTextContent("¿No lee? Acerca la guía, evita reflejos o toma una foto");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it.each([
   ["NotAllowedError", "Activa el permiso de cámara para Selliq en tu navegador"],
   ["NotReadableError", "La cámara está ocupada por otra aplicación. Ciérrala y vuelve a intentarlo."],
   ["NotFoundError", "No encontramos una cámara disponible en este navegador. Escribe el número de guía abajo."],
 ])("explica el error de cámara %s sin bloquear la digitación", async (nombre, mensaje) => {
-  mocks.lector.start.mockRejectedValueOnce({ name: nombre });
+  mocks.lector.getUserMedia.mockRejectedValueOnce({ name: nombre });
   pintar();
   fireEvent.click(screen.getByRole("button", { name: "Escanear guía" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(mensaje);
