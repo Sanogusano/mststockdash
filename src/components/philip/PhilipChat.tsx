@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, MessageCircle, Plus, Send, X } from "lucide-react";
+import { ArrowUp, Check, Copy, Info, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { debeCambiarClave } from "@/lib/cambiar-clave";
 import { cn } from "@/lib/utils";
 import {
-  SUGERENCIAS_PHILIP, clavePhilip, filasPhilip, guardarConversacionPhilip, historialPhilip, leerConversacionPhilip,
+  clavePhilip, filasPhilip, guardarConversacionPhilip, historialPhilip, leerConversacionPhilip,
   leerRespuestaPhilip, nuevoIdPhilip, puedeUsarPhilip,
   type ConsultaPhilip, type MensajePhilip, type RespuestaPhilip,
 } from "@/lib/philip";
@@ -32,9 +33,39 @@ async function invocarPhilip(mensajes: { role: string; content: string }[]): Pro
   }
 }
 
+const SUGERENCIAS = ["¿Cómo vamos hoy?", "¿Cómo va diciembre contra la meta?", "¿Qué se está vendiendo más esta semana?"];
+const FRASES = ["Revisando las ventas…", "Cruzando con el presupuesto…", "Armando la respuesta…"];
+const ERROR_HUMANO = "Uy, no pude traer eso ahora. ¿Lo intentamos de nuevo?";
+
+export function saludoPhilip(nombre: string | null | undefined, ahora = new Date()) {
+  const hora = Number(new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", hourCycle: "h23" }).format(ahora));
+  const saludo = hora < 12 ? "Buenos días" : hora < 18 ? "Buenas tardes" : "Buenas noches";
+  const primero = nombre?.trim().split(/\s+/)[0];
+  return primero ? `${saludo}, ${primero}` : saludo;
+}
+
+function Avatar({ pequeno = false }: { pequeno?: boolean }) {
+  return <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground", pequeno ? "h-6 w-6 text-xs" : "h-9 w-9 text-sm")}>P</span>;
+}
+
+function Pensando() {
+  const [frase, setFrase] = useState(0);
+  useEffect(() => {
+    const reloj = setInterval(() => setFrase(v => (v + 1) % FRASES.length), 3000);
+    return () => clearInterval(reloj);
+  }, []);
+  return <div role="status" className="flex items-start gap-2.5 text-sm text-muted-foreground">
+    <Avatar pequeno />
+    <div className="space-y-2 pt-0.5">
+      <p>{FRASES[frase]}</p>
+      <span className="flex gap-1" aria-hidden="true">{[0, 150, 300].map(d => <span key={d} className="h-1 w-1 animate-bounce rounded-full bg-primary motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />)}</span>
+    </div>
+  </div>;
+}
+
 function Markdown({ children }: { children: string }) {
   return (
-    <div className="space-y-2 break-words text-sm leading-relaxed [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
+    <div className="space-y-3 break-words text-sm leading-7 [&_strong]:font-medium [&_p]:mb-3 [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -59,18 +90,24 @@ function Markdown({ children }: { children: string }) {
   );
 }
 
-function Calculo({ consultas }: { consultas: ConsultaPhilip[] }) {
+function Calculo({ consultas, texto, error }: { consultas: ConsultaPhilip[]; texto: string; error?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <div className="min-w-0">
+      <div className="flex items-center gap-3">
+      <Copiar texto={error ? ERROR_HUMANO : texto} />
       <button
         type="button"
+        aria-label="Ver cómo lo calculé"
+        title="Ver cómo lo calculé"
         aria-expanded={abierto}
         onClick={() => setAbierto(v => !v)}
-        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        Ver cómo lo calculé
+        <Info className="h-3.5 w-3.5" />
       </button>
+      </div>
+      {abierto && error && <p className="mt-2 break-words text-xs text-muted-foreground">Error: {texto}</p>}
       {abierto && (
         consultas.length === 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">Philip no registró consultas para esta respuesta.</p>
@@ -110,39 +147,28 @@ function Copiar({ texto }: { texto: string }) {
       type="button"
       onClick={copiar}
       aria-label={copiado ? "Respuesta copiada" : "Copiar respuesta"}
-      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+      title={copiado ? "Respuesta copiada" : "Copiar respuesta"}
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
     >
       {copiado ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      {copiado ? "Copiado" : "Copiar"}
     </button>
   );
 }
 
-function Burbuja({ m }: { m: MensajePhilip }) {
-  if (m.role === "user") {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground">{m.content}</div>
-      </div>
-    );
-  }
-  return (
-    <div className="min-w-0 space-y-1.5">
-      {m.error ? (
-        <div role="alert" className="max-w-[92%] whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-muted px-3.5 py-2 text-sm text-muted-foreground">{m.content}</div>
-      ) : (
-        <div className="max-w-full rounded-2xl rounded-bl-sm border border-border bg-card px-3.5 py-2.5 text-card-foreground shadow-sm">
-          <Markdown>{m.content}</Markdown>
-        </div>
-      )}
-      {(!m.error || (m.consultas?.length ?? 0) > 0) && (
-        <div className="flex items-start justify-between gap-3 px-1">
-          <Calculo consultas={m.consultas ?? []} />
-          {!m.error && <Copiar texto={m.content} />}
-        </div>
-      )}
+function Burbuja({ m, reintentar, pendiente }: { m: MensajePhilip; reintentar: () => void; pendiente: boolean }) {
+  if (m.role === "user") return <div className="flex justify-end">
+    <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-muted/60 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">{m.content}</div>
+  </div>;
+  return <div className="flex min-w-0 items-start gap-2.5">
+    <Avatar pequeno />
+    <div className="min-w-0 flex-1 space-y-2">
+      {m.error ? <div role="alert" className="space-y-2 text-sm leading-7 text-foreground">
+        <p>{ERROR_HUMANO}</p>
+        <Button variant="outline" size="sm" disabled={pendiente} onClick={reintentar}>Reintentar</Button>
+      </div> : <Markdown>{m.content}</Markdown>}
+      <Calculo consultas={m.consultas ?? []} texto={m.content} error={m.error} />
     </div>
-  );
+  </div>;
 }
 
 function Panel({ userId }: { userId: string }) {
@@ -151,6 +177,17 @@ function Panel({ userId }: { userId: string }) {
   const [mensajes, setMensajes] = useState<MensajePhilip[]>(() => leerConversacionPhilip(clave));
   const [texto, setTexto] = useState("");
   const [pendiente, setPendiente] = useState(false);
+  const perfil = useQuery({
+    queryKey: ["philip-perfil", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_profiles").select("full_name").eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      return data?.full_name ?? null;
+    },
+    enabled: abierto,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
   const turno = useRef(0);
   const fin = useRef<HTMLDivElement>(null);
   const caja = useRef<HTMLTextAreaElement>(null);
@@ -159,18 +196,28 @@ function Panel({ userId }: { userId: string }) {
   useEffect(() => { if (abierto) fin.current?.scrollIntoView?.({ block: "end" }); }, [abierto, mensajes, pendiente]);
   useEffect(() => { if (abierto) caja.current?.focus(); }, [abierto]);
 
-  const enviar = async (contenido: string) => {
-    const limpio = contenido.trim();
-    if (!limpio || pendiente) return;
-    const nuevos: MensajePhilip[] = [...mensajes, { id: nuevoIdPhilip(), role: "user", content: limpio }];
+  const consultar = async (nuevos: MensajePhilip[]) => {
     setMensajes(nuevos);
-    setTexto("");
     setPendiente(true);
     const mio = ++turno.current;
     const r = await invocarPhilip(historialPhilip(nuevos));
-    if (mio !== turno.current) return; // se inició otra conversación mientras respondía
+    if (mio !== turno.current) return;
     setMensajes(prev => [...prev, { id: nuevoIdPhilip(), role: "assistant", content: r.texto, error: !r.ok, consultas: r.consultas }]);
     setPendiente(false);
+  };
+
+  const enviar = async (contenido: string) => {
+    const limpio = contenido.trim();
+    if (!limpio || pendiente) return;
+    setTexto("");
+    await consultar([...mensajes, { id: nuevoIdPhilip(), role: "user", content: limpio }]);
+  };
+
+  const reintentar = (id: string) => {
+    if (pendiente) return;
+    const indice = mensajes.findIndex(m => m.id === id);
+    if (indice < 0) return;
+    consultar(mensajes.slice(0, indice));
   };
 
   const nueva = () => {
@@ -188,7 +235,7 @@ function Panel({ userId }: { userId: string }) {
         onClick={() => setAbierto(true)}
         className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 print:hidden"
       >
-        <MessageCircle className="h-4 w-4" />
+        <Avatar pequeno />
         Philip
       </button>
     );
@@ -202,15 +249,14 @@ function Panel({ userId }: { userId: string }) {
       className="fixed inset-0 z-50 flex flex-col border-border bg-background shadow-2xl sm:left-auto sm:w-[420px] sm:border-l print:hidden"
     >
       <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <MessageCircle className="h-4 w-4" />
+        <Avatar />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-foreground">Philip</h2>
+          <p className="text-xs text-muted-foreground">Tu analista en Selliq</p>
         </div>
-        <h2 className="min-w-0 flex-1 text-sm font-semibold leading-tight text-foreground">
-          Philip <span className="font-normal text-muted-foreground">· Analista de datos de Selliq</span>
-        </h2>
-        <Button variant="ghost" size="sm" onClick={nueva} disabled={mensajes.length === 0 && !pendiente} className="h-8 shrink-0 gap-1 px-2 text-xs">
+        <Button variant="ghost" size="sm" onClick={nueva} disabled={mensajes.length === 0 && !pendiente} title="Nueva conversación" className="h-8 w-8 shrink-0 px-0">
           <Plus className="h-3.5 w-3.5" />
-          Nueva conversación
+          <span className="sr-only">Nueva conversación</span>
         </Button>
         <Button variant="ghost" size="icon" onClick={() => setAbierto(false)} aria-label="Cerrar Philip" className="h-8 w-8 shrink-0">
           <X className="h-4 w-4" />
@@ -220,14 +266,17 @@ function Panel({ userId }: { userId: string }) {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {mensajes.length === 0 && !pendiente && (
           <div className="space-y-3">
-            <p className="text-sm text-foreground">Hola, soy Philip. Pregúntame por ventas, presupuestos, productos o descuentos y lo consulto en los datos de Selliq.</p>
+            <div className="pb-3 pt-5">
+              <p className="text-xl font-medium tracking-tight text-foreground">{saludoPhilip(perfil.data)}</p>
+              <p className="mt-2 text-sm text-muted-foreground">¿Qué quieres revisar hoy?</p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {SUGERENCIAS_PHILIP.map(s => (
+              {SUGERENCIAS.map(s => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => enviar(s)}
-                  className="rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                  className="rounded-full border border-border/60 bg-background px-3 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted"
                 >
                   {s}
                 </button>
@@ -235,17 +284,8 @@ function Panel({ userId }: { userId: string }) {
             </div>
           </div>
         )}
-        {mensajes.map(m => <Burbuja key={m.id} m={m} />)}
-        {pendiente && (
-          <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="flex gap-1" aria-hidden="true">
-              {[0, 150, 300].map(d => (
-                <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" style={{ animationDelay: `${d}ms` }} />
-              ))}
-            </span>
-            Philip está consultando los datos…
-          </div>
-        )}
+        {mensajes.map(m => <Burbuja key={m.id} m={m} pendiente={pendiente} reintentar={() => reintentar(m.id)} />)}
+        {pendiente && <Pensando />}
         <div ref={fin} />
       </div>
 
@@ -265,12 +305,11 @@ function Panel({ userId }: { userId: string }) {
           }}
           rows={2}
           aria-label="Pregunta para Philip"
-          placeholder="Escribe tu pregunta…"
+          placeholder="Escríbele a Philip…"
           className={cn("max-h-40 min-h-[44px] flex-1 resize-none text-sm")}
         />
-        <Button type="submit" disabled={pendiente || texto.trim() === ""} className="h-11 shrink-0 gap-1.5">
-          <Send className="h-4 w-4" />
-          Enviar
+        <Button type="submit" aria-label="Enviar" title="Enviar" disabled={pendiente || texto.trim() === ""} className="h-11 w-11 shrink-0 rounded-full p-0">
+          <ArrowUp className="h-5 w-5" />
         </Button>
       </form>
     </aside>
