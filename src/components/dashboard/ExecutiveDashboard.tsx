@@ -2,7 +2,12 @@ import { KpiCard, ComparisonIndicator, ChannelContributionChart, CommercialSecti
 import { fetchProductSkuDetails } from "@/lib/product-sku-details";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState, Fragment } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
+import { categoriasLimpias, soloTops } from "@/lib/rol-producto";
 import { supabase } from "@/integrations/supabase/client";
 import { isValidDays } from "@/lib/validation";
 import { resolveDays, resolveComparisonRange, getDateRange, needsDateRange, toDateStr as _toDateStr, getFilterEndDate, buildRpcDateParams, CUSTOM_SENTINEL, PREV_MONTH_SENTINEL, THIS_MONTH_SENTINEL, type ComparisonPeriod, useComparisonLabel } from "@/components/dashboard/TimeFilter";
@@ -129,12 +134,15 @@ async function fetchTopProductosGlobal(params: {
   p_orden: "TOP" | "BOTTOM";
   p_limite: number;
   p_canal?: string | null;
+  p_categoria?: string | null;
   p_location_id?: string | null;
+  /** Propaga el error de la RPC en vez de devolver una lista vacía. */
+  estricto?: boolean;
 }): Promise<ProductRow[]> {
   const { data, error } = await supabase.rpc("reporte_top_productos_global" as any, {
     dias_atras: params.dias_atras,
     p_canal: params.p_canal ?? null,
-    p_categoria: null,
+    p_categoria: params.p_categoria ?? null,
     p_orden: params.p_orden,
     p_limite: params.p_limite,
     p_hasta: params.p_hasta,
@@ -142,6 +150,7 @@ async function fetchTopProductosGlobal(params: {
     p_location_id: params.p_location_id ?? null,
   });
   if (error) {
+    if (params.estricto) throw error;
     if (import.meta.env.DEV) console.error("Error en reporte_top_productos_global:", error);
     return [];
   }
@@ -335,7 +344,9 @@ function WosCell({ wos, compact }: { wos: number | null; compact?: boolean }) {
   return <span className={cn("text-xs font-semibold", getWosStatusColor(wos))}>{wos.toFixed(1)}</span>;
 }
 
-export function ProductTable({ data, title, exportFilename, days, canalFiltro, locationFiltro, customFrom, customTo, supplied }: {
+export function ProductTable({ data, title, exportFilename, days, canalFiltro, locationFiltro, customFrom, customTo, supplied, soloLectura }: {
+  /** Sin botones de descarga. */
+  soloLectura?: boolean;
   supplied?: { columns: string[]; rows: { id: string; name: string; photo?: string | null; productContent?: React.ReactNode; cells: React.ReactNode[] }[] };
   data: ProductRow[]; title: string; exportFilename: string;
   days: number; canalFiltro?: string; locationFiltro?: string | null;
@@ -406,7 +417,7 @@ export function ProductTable({ data, title, exportFilename, days, canalFiltro, l
           canal: canalFiltro === "DIGITAL" ? "digital" : canalFiltro === "OUTLET" ? "outlets" : canalFiltro ? "tiendas" : null,
           locationId: locationFiltro, customFrom, customTo,
         }))}>Ver reporte completo</Button>
-        <ExportButtons data={exportData as unknown as Record<string, unknown>[]} filename={exportFilename} title={title} />
+        {!soloLectura && <ExportButtons data={exportData as unknown as Record<string, unknown>[]} filename={exportFilename} title={title} />}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[800px]">
@@ -1529,6 +1540,48 @@ interface GlobalProductRow {
   coleccion: string | null;
 }
 
+function RankingList({ items, icon, title, color, onClick }: { items: GlobalProductRow[]; icon: React.ReactNode; title: string; color: string; onClick: () => void }) {
+  return (
+      <div className="glass-card p-4 cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all" onClick={onClick}>
+        <div className="flex items-center gap-2 mb-3">
+          {icon}
+          <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">{title}</h4>
+        </div>
+        <div className="space-y-2">
+          {items.map((item, i) => (
+            <div key={`${item.producto}-${i}`} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/30 transition-colors">
+              <span className={cn("text-sm font-bold w-5 text-center", color)}>{i + 1}</span>
+              {item.foto ? (
+                <img src={item.foto} alt="" className="w-8 h-8 rounded object-cover bg-muted shrink-0" onError={e => { e.currentTarget.style.display = "none"; }} />
+              ) : (
+                <div className="w-8 h-8 rounded bg-muted/50 flex items-center justify-center text-sm shrink-0">👗</div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-foreground truncate">{item.producto ?? "—"}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-[10px] text-muted-foreground">{item.categoria ?? "—"}</p>
+                  <CollectionBadge coleccion={item.coleccion} />
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-xs font-semibold text-foreground">{(item.und_total ?? 0).toLocaleString()} uds</p>
+                <span className={`text-[10px] font-medium ${
+                  item.clasificacion?.includes("Sin ventas") ? "text-muted-foreground"
+                  : item.clasificacion?.includes("Full Price") ? "text-emerald-600" 
+                  : item.clasificacion?.includes("Rebajas") ? "text-destructive" 
+                  : "text-warning"
+                }`}>
+                  {item.clasificacion ?? "—"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+  
+  );
+}
+
 function BrandTopBottomProducts({ days, customFrom, customTo }: { days: number; customFrom?: Date; customTo?: Date }) {
   const [top5, setTop5] = useState<GlobalProductRow[]>([]);
   const [bottom5, setBottom5] = useState<GlobalProductRow[]>([]);
@@ -1562,51 +1615,12 @@ function BrandTopBottomProducts({ days, customFrom, customTo }: { days: number; 
 
   if (loading) return <LoadingState rows={2} />;
 
-  const renderList = (items: GlobalProductRow[], icon: React.ReactNode, title: string, color: string, onClick: () => void) => (
-    <div className="glass-card p-4 cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all" onClick={onClick}>
-      <div className="flex items-center gap-2 mb-3">
-        {icon}
-        <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">{title}</h4>
-      </div>
-      <div className="space-y-2">
-        {items.map((item, i) => (
-          <div key={`${item.producto}-${i}`} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/30 transition-colors">
-            <span className={cn("text-sm font-bold w-5 text-center", color)}>{i + 1}</span>
-            {item.foto ? (
-              <img src={item.foto} alt="" className="w-8 h-8 rounded object-cover bg-muted shrink-0" onError={e => { e.currentTarget.style.display = "none"; }} />
-            ) : (
-              <div className="w-8 h-8 rounded bg-muted/50 flex items-center justify-center text-sm shrink-0">👗</div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-foreground truncate">{item.producto ?? "—"}</p>
-              <div className="flex items-center gap-1.5">
-                <p className="text-[10px] text-muted-foreground">{item.categoria ?? "—"}</p>
-                <CollectionBadge coleccion={item.coleccion} />
-              </div>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="text-xs font-semibold text-foreground">{(item.und_total ?? 0).toLocaleString()} uds</p>
-              <span className={`text-[10px] font-medium ${
-                item.clasificacion?.includes("Sin ventas") ? "text-muted-foreground"
-                : item.clasificacion?.includes("Full Price") ? "text-emerald-600" 
-                : item.clasificacion?.includes("Rebajas") ? "text-destructive" 
-                : "text-warning"
-              }`}>
-                {item.clasificacion ?? "—"}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {renderList(top5, <TrendingUp className="h-4 w-4 text-emerald-600" />, "Top 5 Más Vendidos", "text-emerald-600",
-        () => navigate(buildDesempenoUrl({ orden: "TOP", days, customFrom, customTo })))}
-      {renderList(bottom5, <TrendingDown className="h-4 w-4 text-destructive" />, "Top 5 Menor Rotación", "text-destructive",
-        () => navigate(buildDesempenoUrl({ orden: "BOTTOM", days, customFrom, customTo })))}
+      <RankingList items={top5} icon={<TrendingUp className="h-4 w-4 text-emerald-600" />} title="Top 5 Más Vendidos" color="text-emerald-600"
+        onClick={() => navigate(buildDesempenoUrl({ orden: "TOP", days, customFrom, customTo }))} />
+      <RankingList items={bottom5} icon={<TrendingDown className="h-4 w-4 text-destructive" />} title="Top 5 Menor Rotación" color="text-destructive"
+        onClick={() => navigate(buildDesempenoUrl({ orden: "BOTTOM", days, customFrom, customTo }))} />
     </div>
   );
 }
@@ -2337,9 +2351,100 @@ function ZoneStoreRankCard({ days, canal, locationId, locationName, allRanking, 
   );
 }
 
+/* ── Vista reducida: solo tops de producto (permiso dashboards.resumen_tops sin resumen_ejecutivo) ── */
+const CANALES_TOPS = [
+  { value: "all", label: "Todos los canales", filtro: undefined },
+  { value: "tiendas", label: "Tiendas", filtro: "TIENDAS" },
+  { value: "outlets", label: "Outlets", filtro: "OUTLET" },
+  { value: "digital", label: "Digital", filtro: "DIGITAL" },
+] as const;
+
+function ResumenTops({ days, customFrom, customTo }: { days: number; customFrom?: Date; customTo?: Date }) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const soloLectura = useSoloLectura();
+  const canalSel = CANALES_TOPS.find(c => c.value === params.get("canal")) ?? CANALES_TOPS[0];
+  const categoria = params.get("categoria") || "all";
+  const setParam = (key: string, value: string) => setParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (value === "all") next.delete(key); else next.set(key, value);
+    return next;
+  }, { replace: true });
+
+  const { dias_atras, p_hasta } = buildRpcDateParams(days, customFrom, customTo);
+  const base = {
+    dias_atras, p_hasta, p_desde: customFrom ? _toDateStr(customFrom) : null,
+    p_canal: canalSel.value === "all" ? null : canalSel.value,
+    p_categoria: categoria === "all" ? null : categoria,
+  };
+  const useTops = (p_orden: "TOP" | "BOTTOM", p_limite: number) => useQuery({
+    queryKey: ["resumen-tops", base, p_orden, p_limite],
+    enabled: isValidDays(days),
+    queryFn: () => fetchTopProductosGlobal({ ...base, p_orden, p_limite, estricto: true }),
+  });
+  const top20 = useTops("TOP", 20);
+  const bottom20 = useTops("BOTTOM", 20);
+  const bottom5 = useTops("BOTTOM", 5);
+  const categoriasQ = useQuery({
+    queryKey: ["categorias-disponibles", 90],
+    staleTime: 30 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("categorias_disponibles", { p_dias: 90 });
+      if (error) throw error;
+      return categoriasLimpias(data as { categoria_padre?: string | null; tiene_venta?: boolean }[]);
+    },
+  });
+  const categorias = categoriasQ.data ?? [];
+  const opcionesCategoria = categoria !== "all" && !categorias.includes(categoria) ? [categoria, ...categorias] : categorias;
+  const errorDe = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message ?? String(e));
+  const bloque = (q: typeof top20, nombre: string, contenido: (rows: ProductRow[]) => React.ReactNode) =>
+    q.isPending ? <LoadingState rows={4} />
+      : q.error ? <div role="alert" className="glass-card p-4 text-sm text-destructive">{nombre}: {errorDe(q.error)}</div>
+      : contenido(q.data ?? []);
+  const comunes = { days, canalFiltro: canalSel.filtro, locationFiltro: null, customFrom, customTo, soloLectura };
+
+  return (
+    <div className="space-y-6">
+      <div className="glass-card p-4 flex flex-col sm:flex-row sm:items-end gap-3">
+        <div className="min-w-0 sm:w-[220px]">
+          <label className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">Canal</label>
+          <Select value={canalSel.value} onValueChange={v => setParam("canal", v)}>
+            <SelectTrigger aria-label="Canal"><SelectValue /></SelectTrigger>
+            <SelectContent>{CANALES_TOPS.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        <div className="min-w-0 sm:w-[260px]">
+          <label className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">Categoría</label>
+          <Select value={categoria} onValueChange={v => setParam("categoria", v)}>
+            <SelectTrigger aria-label="Categoría"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas las categorías</SelectItem>
+              {opcionesCategoria.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        {categoriasQ.error && <p role="alert" className="text-xs text-destructive">categorias_disponibles: {errorDe(categoriasQ.error)}</p>}
+      </div>
+
+      {bloque(top20, "Top 20 — Más Vendidos", rows =>
+        <ProductTable data={rows} title="Top 20 — Más Vendidos" exportFilename={`top20_${canalSel.value}_${days}d`} {...comunes} />)}
+      {bloque(bottom20, "Bottom 20 — Menor Rotación (con stock)", rows =>
+        <ProductTable data={rows} title="Bottom 20 — Menor Rotación (con stock)" exportFilename={`bottom20_${canalSel.value}_${days}d`} {...comunes} />)}
+      {bloque(bottom5, "Top 5 Menor Rotación", rows => rows.length === 0 ? <EmptyState message="Sin datos para mostrar." /> :
+        <RankingList
+          items={rows.map(r => ({ foto: r.foto ?? null, producto: r.producto ?? null, categoria: r.categoria ?? null, und_total: r.unidades_vendidas ?? 0, clasificacion: r.clasificacion ?? null, coleccion: r.coleccion ?? "Otros" }))}
+          icon={<TrendingDown className="h-4 w-4 text-destructive" />} title="Top 5 Menor Rotación" color="text-destructive"
+          onClick={() => navigate(buildDesempenoUrl({ orden: "BOTTOM", days, canal: base.p_canal, customFrom, customTo }))} />)}
+    </div>
+  );
+}
+
 /* ── Main Component ── */
 export function ExecutiveDashboard({ days, comparisonPeriod = "previous", customFrom, customTo, comparisonFrom, comparisonTo }: Props) {
+  const { isAdmin } = useUserRole();
+  const { data: permissions } = useUserPermissions();
   const mayoristasRango = getRangeStrings(days, customFrom, customTo);
+  if (soloTops(permissions, isAdmin)) return <ResumenTops days={days} customFrom={customFrom} customTo={customTo} />;
   return (
     <Tabs defaultValue="venta-directa" className="w-full">
       <TabsList className="w-full min-w-0 grid grid-cols-4 bg-muted/50 rounded-xl p-1 h-auto border border-border mb-6">

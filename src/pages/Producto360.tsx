@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -274,6 +275,7 @@ function Ayuda({ onClose }: { onClose: () => void }) {
 }
 
 export default function Producto360() {
+  const soloLectura = useSoloLectura();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -599,6 +601,7 @@ export default function Producto360() {
                 <RotateCcw className="h-4 w-4 mr-1.5" />Limpiar
               </Button>
 
+              {!soloLectura && (<>
               <Button variant="outline" size="sm" className="ml-auto"
                       onClick={exportar} disabled={!filtrados.length}>
                 <Download className="h-4 w-4 mr-1.5" />Excel
@@ -609,6 +612,7 @@ export default function Producto360() {
                 <FileText className="h-4 w-4 mr-1.5" />
                 {pdfProgreso ? `Generando… ${pdfProgreso.hecho} de ${pdfProgreso.total}` : "PDF"}
               </Button>
+              </>)}
 
             </div>
 
@@ -849,7 +853,7 @@ export default function Producto360() {
                     </table>
                     {filtrados.length > 200 && (
                       <div className="p-2.5 text-center text-xs text-muted-foreground border-t">
-                        Mostrando 200 de {nf(filtrados.length)}. Exporta el Excel para ver el resto.
+                        Mostrando 200 de {nf(filtrados.length)}.{!soloLectura && " Exporta el Excel para ver el resto."}
                       </div>
                     )}
                   </div>

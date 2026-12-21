@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -234,6 +235,7 @@ function Ayuda({ onClose }: { onClose: () => void }) {
 }
 
 export default function Linea360() {
+  const soloLectura = useSoloLectura();
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -427,10 +429,10 @@ export default function Linea360() {
                 </SelectContent>
               </Select>
 
-              <Button variant="outline" size="sm" className="ml-auto h-9"
+              {!soloLectura && (<Button variant="outline" size="sm" className="ml-auto h-9"
                       onClick={exportar} disabled={!filtrados.length}>
                 <Download className="h-4 w-4 mr-1.5" />Excel
-              </Button>
+              </Button>)}
             </div>
 
             {coleccion !== "all" && (

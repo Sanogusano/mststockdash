@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
+// Estas pruebas cubren la página para roles con exportación; el rol de solo lectura se prueba aparte.
+vi.mock("@/hooks/useSoloLectura", () => ({ useSoloLectura: () => false }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { rpc: h.rpc, from: h.from },
 }));

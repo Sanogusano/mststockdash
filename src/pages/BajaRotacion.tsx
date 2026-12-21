@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -198,6 +199,7 @@ const PAGE_SIZE = 100;
 const ST_MAX = 30;
 
 export default function BajaRotacionPage() {
+  const soloLectura = useSoloLectura();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [nivel, setNivel] = useState<string>(() => searchParams.get("nivel") || "todos");
@@ -546,7 +548,7 @@ export default function BajaRotacionPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            {!soloLectura && (<div className="flex items-center gap-2">
               <Button onClick={handleExport} disabled={!filtered.length} size="sm" variant="outline" className="gap-2">
                 <Download className="h-4 w-4" /> Excel
               </Button>
@@ -557,7 +559,7 @@ export default function BajaRotacionPage() {
               <Button onClick={handleExportPDF} disabled={!filtered.length} size="sm" className="gap-2">
                 <FileText className="h-4 w-4" /> PDF
               </Button>
-            </div>
+            </div>)}
           </header>
 
           <div className="flex-1 px-4 sm:px-6 py-4 sm:py-6 space-y-6">

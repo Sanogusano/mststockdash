@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -194,6 +195,7 @@ export function ProductDetailDrawer({
   customTo?: Date;
   metrics?: ProductDrawerMetrics | null;
 }) {
+  const soloLectura = useSoloLectura();
   const [dVal, setDVal] = useState<number>(rangeValue ?? days);
   const [dFrom, setDFrom] = useState<Date | undefined>(customFrom);
   const [dTo, setDTo] = useState<Date | undefined>(customTo);
@@ -568,14 +570,14 @@ export function ProductDetailDrawer({
             </div>
 
             {/* Export buttons */}
-            <div className="px-6 pb-2 flex items-center gap-2">
+            {!soloLectura && (<div className="px-6 pb-2 flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!filtered.length}>
                 <Download className="h-4 w-4 mr-1" /> CSV
               </Button>
               <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!filtered.length || pdfLoading}>
                 <FileText className="h-4 w-4 mr-1" /> {pdfLoading ? "Generando PDF…" : "PDF"}
               </Button>
-            </div>
+            </div>)}
 
             {/* Detalle por talla */}
             <div className="px-6 pb-4">

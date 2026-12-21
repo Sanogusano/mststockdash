@@ -1,4 +1,5 @@
 import { ProductSkuBreakdown } from "@/components/dashboard/ProductSkuBreakdown";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { isValidDays } from "@/lib/validation";
 import { Fragment, useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
@@ -159,6 +160,7 @@ function getLifetimeInfo(semanas: number | null, primeraVenta: string | null) {
 }
 
 export default function DesempenoProductosPage() {
+  const soloLectura = useSoloLectura();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const initialCanal = searchParams.get("canal") || "all";
@@ -540,14 +542,14 @@ export default function DesempenoProductosPage() {
                   </label>
                   <MezclaToggle value={mezclaFilter} onChange={setMezclaFilter} />
                 </div>
-                <div className="flex items-center gap-2">
+                {!soloLectura && (<div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!filtered.length}>
                     <Download className="h-4 w-4 mr-1" /> CSV
                   </Button>
                   <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!filtered.length || generatingPdf}>
                     <FileText className="h-4 w-4 mr-1" /> {generatingPdf ? "Generando PDF…" : "PDF"}
                   </Button>
-                </div>
+                </div>)}
               </div>
 
               {/* Línea 3: Totales del universo filtrado */}

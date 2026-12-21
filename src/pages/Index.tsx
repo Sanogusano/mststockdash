@@ -5,6 +5,9 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { TimeFilter, THIS_MONTH_SENTINEL, ComparisonLabelContext, getComparisonLabel, type ComparisonPeriod } from "@/components/dashboard/TimeFilter";
 import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
 import { ReportGeneratorButton } from "@/components/dashboard/ReportGenerator";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { soloTops } from "@/lib/rol-producto";
 
 function ColombiaDateTime() {
   const [now, setNow] = useState(() => new Date());
@@ -31,6 +34,10 @@ export default function ExecutivePage() {
   const [customTo, setCustomTo] = useState<Date | undefined>();
   const [compCustomFrom, setCompCustomFrom] = useState<Date | undefined>();
   const [compCustomTo, setCompCustomTo] = useState<Date | undefined>();
+  const { isAdmin } = useUserRole();
+  const { data: permissions } = useUserPermissions();
+  // Con solo el permiso de tops no hay ventas ni generador de reportes.
+  const vistaTops = soloTops(permissions, isAdmin);
 
   const handleDaysChange = (d: number) => {
     // A preset click clears any active custom range.
@@ -55,7 +62,7 @@ export default function ExecutivePage() {
               <h2 className="text-base sm:text-lg font-semibold text-foreground">Resumen Ejecutivo</h2>
               <div className="hidden sm:block"><ColombiaDateTime /></div>
             </div>
-            <p className="text-[10px] sm:text-xs text-muted-foreground">Desempeño comercial por canal</p>
+            <p className="text-[10px] sm:text-xs text-muted-foreground">{vistaTops ? "Productos más vendidos y de menor rotación" : "Desempeño comercial por canal"}</p>
             <div className="mt-1 sm:hidden"><ColombiaDateTime /></div>
           </div>
         </div>
@@ -72,7 +79,7 @@ export default function ExecutivePage() {
             compCustomTo={compCustomTo}
             onCompCustomRangeChange={(f, t) => { setCompCustomFrom(f); setCompCustomTo(t); }}
           />
-          <ReportGeneratorButton days={days} />
+          {!vistaTops && <ReportGeneratorButton days={days} />}
         </div>
       </header>
       <div className="flex-1 px-4 sm:px-6 py-4 sm:py-6">

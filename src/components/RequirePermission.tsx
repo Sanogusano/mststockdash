@@ -8,6 +8,8 @@ import { EmptyScopeState } from "@/components/EmptyScopeState";
 
 interface Props {
   module: string;
+  /** Módulos alternativos: basta con tener el permiso en `module` o en cualquiera de estos. */
+  anyOf?: string[];
   action: string;
   /** Si true, exige que el usuario (no-admin) tenga al menos 1 ubicación en su scope.
    *  Si scope === [] o null para no-admin, muestra EmptyScopeState en vez del contenido. */
@@ -22,7 +24,7 @@ interface Props {
  * - Mientras carga permisos → spinner; sin esto se producen "flashes".
  * - Si el rol del usuario requiere scope (rol "tienda"), valida que sea no-vacío.
  */
-export function RequirePermission({ module, action, requireScope, children }: Props) {
+export function RequirePermission({ module, anyOf, action, requireScope, children }: Props) {
   const { isAdmin, role, loading: roleLoading } = useUserRole();
   // isPending (no isLoading): mientras la sesión aún no llega a esta consulta no hay permisos que evaluar,
   // y negar el acceso en ese instante devolvía al usuario al inicio aunque sí tuviera permiso.
@@ -46,7 +48,7 @@ export function RequirePermission({ module, action, requireScope, children }: Pr
 
   // Check de permiso normal
   const hasPermission = (permissions ?? []).some(
-    (p) => p.module_key === module && p.action_key === action && p.granted === true,
+    (p) => [module, ...(anyOf ?? [])].includes(p.module_key) && p.action_key === action && p.granted === true,
   );
 
   if (!hasPermission) {

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { MessagesSquare, Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
 import { ROL_CRM_TIENDA, RUTA_CRM, menuTienda } from "@/lib/crm-tiendas";
+import { MODULOS_RESUMEN } from "@/lib/rol-producto";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -49,7 +50,7 @@ const cierreColeccionItem: NavItem = { title: "Comportamiento de Colecciones", u
 
 // Items adicionales (no listados explícitamente, se mantienen visibles al final del bloque de análisis)
 const inventariosItem: NavItem = { title: "Inventarios & Salud", url: "/inventarios", icon: BarChart3, description: "WOS por tienda", module: "dashboards.inventario_salud", action: "view" };
-const bajaRotacionItem: NavItem = { title: "Baja Rotación", url: "/baja-rotacion", icon: TrendingDown, description: "Sell-through bajo & antigüedad", module: "dashboards.inventario_salud", action: "view" };
+const bajaRotacionItem: NavItem = { title: "Baja Rotación", url: "/baja-rotacion", icon: TrendingDown, description: "Sell-through bajo & antigüedad", module: "baja_rotacion", action: "view" };
 const insumosItem: NavItem = { title: "Gestión de Insumos", url: "/insumos", icon: Package, description: "CEDI & reorden", module: "dashboards.gestion_insumos", action: "view" };
 const bundleConstructionItem: NavItem = { title: "Bundle Construction", url: "/bundle-construction", icon: Sparkles, description: "Combos de baja rotación", module: "dashboards.inventario_salud", action: "view" };
 const desempenoCategoriaItem: NavItem = { title: "Desempeño por categoría", url: "/desempeno-categoria", icon: BarChart3, description: "Medianas de ROS y cobertura por categoría", module: "producto.desempeno_categoria", action: "view" };
@@ -62,7 +63,7 @@ const linea360Item: NavItem = { title: "Análisis por línea", url: "/analisis-l
 
 const saludPublicacionItem: NavItem = { title: "Salud de publicación", url: "/salud-publicacion", icon: Globe, description: "Diagnóstico del canal online", module: "dashboards.salud_producto", action: "view" };
 
-const topProductosItem: NavItem = { title: "Top de productos", url: "/top-productos", icon: Trophy, description: "Top ganadores y perdedores por índice", module: "dashboards.inventario_salud", action: "view" };
+const topProductosItem: NavItem = { title: "Top de productos", url: "/top-productos", icon: Trophy, description: "Top ganadores y perdedores por índice", module: "producto.top_productos", action: "view" };
 
 const zoomProductoItems: NavItem[] = [
   producto360Item,
@@ -312,7 +313,7 @@ export function AppSidebar() {
             <SidebarMenu className="gap-0.5">
               {soloCrm ? itemsTienda.map((item) => renderItem(item)) : (<>
               {/* 1 - Resumen Ejecutivo */}
-              {can(resumenItem.module, resumenItem.action) && renderItem(resumenItem)}
+              {MODULOS_RESUMEN.some((m) => can(m, resumenItem.action)) && renderItem(resumenItem)}
               {canViewVentasVivo(permissions, isAdmin) && renderItem(bfLiveItem)}
 
               {/* 2 - Presupuesto (con sub-item Centro de Acciones) */}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -251,6 +252,7 @@ function Ayuda({ onClose }: { onClose: () => void }) {
 }
 
 export default function TopProductos() {
+  const soloLectura = useSoloLectura();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -523,10 +525,10 @@ export default function TopProductos() {
                   </SelectContent>
                 </Select>
 
-                <Button variant="outline" size="sm" className="ml-auto h-9"
+                {!soloLectura && (<Button variant="outline" size="sm" className="ml-auto h-9"
                         onClick={exportar} disabled={!ranking.length}>
                   <Download className="h-4 w-4 mr-1.5" />Excel
-                </Button>
+                </Button>)}
               </div>
             </div>
 

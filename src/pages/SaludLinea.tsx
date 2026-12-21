@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useQuery } from "@tanstack/react-query";
 import { differenceInCalendarDays, format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -103,6 +104,7 @@ function SalesBreakdownBars({ full, rebajas, promo, total }: { full: number; reb
 }
 
 export default function SaludLineaPage() {
+  const soloLectura = useSoloLectura();
   const [days, setDays] = useState(30);
   const [customFrom, setCustomFrom] = useState<Date | undefined>();
   const [customTo, setCustomTo] = useState<Date | undefined>();
@@ -292,7 +294,7 @@ export default function SaludLineaPage() {
                 <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-destructive" />Rebajas</span>
                 <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" />Promo</span>
               </div>
-              <Button variant="outline" size="sm" onClick={exportCSV} disabled={!rows.length}><Download className="h-4 w-4 mr-1" /> CSV</Button>
+              {!soloLectura && (<Button variant="outline" size="sm" onClick={exportCSV} disabled={!rows.length}><Download className="h-4 w-4 mr-1" /> CSV</Button>)}
             </div>
 
             <div className="glass-card overflow-hidden">

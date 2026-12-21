@@ -71,6 +71,7 @@ import RecibirPaquetesPage from "./pages/ecommerce/RecibirPaquetes";
 import { RequireRole } from "@/components/RequireRole";
 import CrmTiendasPage from "./pages/CrmTiendas";
 import { ROLES_CRM } from "@/lib/crm-tiendas";
+import { MODULO_RESUMEN, MODULO_RESUMEN_TOPS } from "@/lib/rol-producto";
 import ConfiguracionEstadoSistemaPage from "./pages/ConfiguracionEstadoSistema";
 // import { AlertaCriticaBanner } from "@/components/AlertaCriticaBanner"; // Desactivado durante Black Friday; se reactiva después
 import ReporteFacturacionPage from "./pages/finanzas/ReporteFacturacionPage";
@@ -82,17 +83,19 @@ const queryClient = new QueryClient();
 /** Atajo: Protected + RequirePermission. */
 const Guard = ({
   module,
+  anyOf,
   action,
   requireScope,
   children,
 }: {
   module: string;
+  anyOf?: string[];
   action: string;
   requireScope?: boolean;
   children: React.ReactNode;
 }) => (
   <ProtectedRoute>
-    <RequirePermission module={module} action={action} requireScope={requireScope}>
+    <RequirePermission module={module} anyOf={anyOf} action={action} requireScope={requireScope}>
       {children}
     </RequirePermission>
   </ProtectedRoute>
@@ -112,11 +115,11 @@ const App = () => (
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* ===== Dashboards mapeados (13 originales + 9 nuevas) ===== */}
-          <Route path="/" element={<Guard module="dashboards.resumen_ejecutivo" action="view"><Index /></Guard>} />
+          <Route path="/" element={<Guard module={MODULO_RESUMEN} anyOf={[MODULO_RESUMEN_TOPS]} action="view"><Index /></Guard>} />
           <Route path="/mayoristas" element={<Guard module="dashboards.resumen_ejecutivo" action="view"><MayoristasPage /></Guard>} />
           <Route path="/pedidos" element={<Guard module="pedidos" action="view"><PedidosDetallePage /></Guard>} />
           <Route path="/inventarios" element={<Guard module="dashboards.inventario_salud" action="view"><InventariosPage /></Guard>} />
-          <Route path="/baja-rotacion" element={<Guard module="dashboards.inventario_salud" action="view"><BajaRotacionPage /></Guard>} />
+          <Route path="/baja-rotacion" element={<Guard module="baja_rotacion" action="view"><BajaRotacionPage /></Guard>} />
           <Route path="/bundle-construction" element={<Guard module="dashboards.inventario_salud" action="view"><BundleConstructionPage /></Guard>} />
           <Route path="/desempeno-categoria" element={<Guard module="dashboards.inventario_salud" action="view"><DesempenoCategoriaPage /></Guard>} />
           <Route path="/tienda/:id" element={<Guard module="tienda.detalle" action="view" requireScope><TiendaDetailPage /></Guard>} />
@@ -135,7 +138,7 @@ const App = () => (
           <Route path="/asignacion" element={<Guard module="producto.asignacion" action="view"><AsignacionTiendaPage /></Guard>} />
           <Route path="/asignacion/:locationId" element={<Guard module="producto.asignacion" action="view"><AsignacionTiendaPage /></Guard>} />
           <Route path="/analisis-linea" element={<Guard module="dashboards.salud_producto" action="view"><Linea360Page /></Guard>} />
-          <Route path="/top-productos" element={<Guard module="dashboards.inventario_salud" action="view"><TopProductosPage /></Guard>} />
+          <Route path="/top-productos" element={<Guard module="producto.top_productos" action="view"><TopProductosPage /></Guard>} />
           <Route path="/reporte-rebajas" element={<Guard module="dashboards.inventario_salud" action="view"><ReporteRebajasPage /></Guard>} />
           <Route path="/venta-m2" element={<Guard module="dashboards.venta_m2" action="view"><VentaM2Page /></Guard>} />
           <Route path="/insumos" element={<Guard module="dashboards.gestion_insumos" action="view"><InsumosPage /></Guard>} />

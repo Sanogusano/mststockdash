@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -79,6 +80,7 @@ const nf = (v: number | null | undefined) =>
   v == null ? "—" : Number(v).toLocaleString("es-CO");
 
 export default function SaludPublicacion() {
+  const soloLectura = useSoloLectura();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -248,10 +250,10 @@ export default function SaludPublicacion() {
                   <span className="text-xs text-muted-foreground">
                     {nf(filtered.length)} productos
                   </span>
-                  <Button variant="outline" size="sm" className="ml-auto"
+                  {!soloLectura && (<Button variant="outline" size="sm" className="ml-auto"
                           onClick={exportar} disabled={!filtered.length}>
                     <Download className="h-4 w-4 mr-1.5" />Excel
-                  </Button>
+                  </Button>)}
                 </div>
 
                 {!filtered.length ? (
@@ -306,7 +308,7 @@ export default function SaludPublicacion() {
                     </table>
                     {filtered.length > 200 && (
                       <div className="p-2.5 text-center text-xs text-muted-foreground border-t">
-                        Mostrando 200 de {nf(filtered.length)}. Exporta el Excel para ver el resto.
+                        Mostrando 200 de {nf(filtered.length)}.{!soloLectura && " Exporta el Excel para ver el resto."}
                       </div>
                     )}
                   </div>

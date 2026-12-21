@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -112,6 +113,7 @@ const productoColumns: [string, string][] = [["producto", "Producto"], ["uds_des
 const repartoColumns: [string, string][] = [["tienda", "Tienda"], ["tipo_tienda", "Tipo"], ["uds_recibidas", "Recibidas"], ["uds_debio", "Debió recibir"], ["diferencia", "Diferencia"], ["pct_diferencia", "% Diferencia"], ["veredicto", "Veredicto"], ["uds_vendidas", "Vendidas"], ["sell_through", "Sell-through (%)"], ["stock_actual", "Stock"], ["dias_en_tienda", "Días en tienda"]];
 
 function Exportaciones({ title, columns, rows, subtitle }: { title: string; columns: [string, string][]; rows: object[]; subtitle: string }) {
+  const soloLectura = useSoloLectura();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const run = async (pdf: boolean) => {
@@ -122,6 +124,7 @@ function Exportaciones({ title, columns, rows, subtitle }: { title: string; colu
       await (pdf ? exportarPDF(args) : exportarExcel(args));
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
+  if (soloLectura) return null;
   return <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={busy || !rows.length} onClick={() => void run(false)}><Download className="mr-2 h-4 w-4" />Excel</Button><Button variant="outline" size="sm" disabled={busy || !rows.length} onClick={() => void run(true)}><FileText className="mr-2 h-4 w-4" />PDF</Button>{error != null && <ErrorBox error={error} />}</div>;
 }
 

@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useSoloLectura } from "@/hooks/useSoloLectura";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { buildRpcDateParams, getDateRange, getPresetLabel } from "./TimeFilter";
@@ -226,6 +227,7 @@ function SalesBreakdownBars({ full, rebajas, promo, total }: { full: number; reb
 }
 
 export function ProductBehaviorTable({ days, initialWosFilter, initialLocationId, initialTipo, customFrom, customTo }: { days: number; initialWosFilter?: string; initialLocationId?: string; initialTipo?: string; customFrom?: Date; customTo?: Date }) {
+  const soloLectura = useSoloLectura();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [selectedProduct, setSelectedProduct] = useState<ProductBehaviorRow | null>(null);
@@ -538,7 +540,7 @@ export function ProductBehaviorTable({ days, initialWosFilter, initialLocationId
             Promo
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        {!soloLectura && (<div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!rows.length}>
             <Download className="h-4 w-4 mr-1" /> CSV
           </Button>
@@ -548,7 +550,7 @@ export function ProductBehaviorTable({ days, initialWosFilter, initialLocationId
           <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!rows.length}>
             <FileText className="h-4 w-4 mr-1" /> PDF
           </Button>
-        </div>
+        </div>)}
       </div>
 
       {/* Table */}

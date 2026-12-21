@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { esSoloLectura } from "@/lib/rol-producto";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import confetti from "canvas-confetti";
@@ -463,5 +464,5 @@ export default function BfLivePage() {
   if (isLoading || loading) return <div className="p-8" role="status">Verificando permisos…</div>;
   if (error) return <div className="p-8 text-destructive" role="alert">{error.message}</div>;
   if (!canViewVentasVivo(permissions, isAdmin)) return <Navigate to="/" replace />;
-  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast canConfigure={!esSoloTienda(role) && canConfigureVentasVivo(permissions, isAdmin)} /></main></div></SidebarProvider>;
+  return <SidebarProvider><div className="flex min-h-screen w-full min-w-0"><AppSidebar /><main className="min-w-0 flex-1"><BfLiveBroadcast canConfigure={!esSoloTienda(role) && !esSoloLectura(role) && canConfigureVentasVivo(permissions, isAdmin)} /></main></div></SidebarProvider>;
 }
