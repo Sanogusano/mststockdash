@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useUserRole } from "@/hooks/useUserRole";
 import { fmtCOP } from "@/lib/finanzas-format";
-import { descuentoValido, excedenteCambio, invocarGestionCambio, rolPuedeGestionarCambio, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio } from "@/lib/gestionar-cambio";
+import { descuentoValido, excedenteCambio, invocarGestionCambio, rolPuedeGestionarCambio, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio, type WhatsappCambio } from "@/lib/gestionar-cambio";
 import { errMsg } from "./useParamsUrl";
 
 export function GestionarCambio({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
@@ -52,6 +52,15 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
     onError: (e) => { setFallo(errMsg(e)); toast.error(errMsg(e)); },
     onSettled: () => { void q.refetch(); },
   });
+  const reenvio = useMutation({
+    mutationFn: () => invocarGestionCambio({ modo: "reenviar_whatsapp", ticket_id: ticketId }),
+    onSuccess: (r) => {
+      const mensaje = r.mensaje || (r.ok === false ? "No se pudo reenviar el WhatsApp" : "WhatsApp reenviado");
+      if (r.ok === false) toast.error(mensaje); else toast.success(mensaje);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ["gestionar-cambio"] }); },
+  });
   const abrir = (tipo: "draft" | "saldo") => {
     setFallo(null); setOpcion("cliente_paga"); setDescuento("");
     setPaso(tipo === "draft" && p?.requiere_opcion ? "opcion" : "confirmar"); setDialogo(tipo);
@@ -82,7 +91,16 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
         <div className="space-y-1 break-words text-sm"><p className="font-medium">Pago original</p>{pago?.length ? pago.map((item, i) => <p key={i}>{[item.medio, item.autorizacion || item.id, item.valor != null ? fmtCOP(item.valor) : null].filter(Boolean).join(" · ") || "Sin información"}</p>) : <p>Sin información</p>}</div>
         {(p.errores ?? []).map((e, i) => <p role="alert" key={i} className="text-sm text-red-700">{e}</p>)}
         {(p.avisos ?? []).map((a, i) => <p key={i} className="text-sm text-amber-700">{a}</p>)}
-        {gestiones.map((g, i) => <p key={i} className="break-words text-sm">{tipoGestion(g) === "saldo" ? `Saldo a favor: ${fmtCOP(g.saldo ?? g.valor ?? 0)}` : g.nombre || g.draft_nombre || "Pedido de cambio"}{g.shopify_url && <> · <Enlace url={g.shopify_url}>Ver en Shopify</Enlace></>}</p>)}
+        {gestiones.map((g, i) => {
+          const esSaldo = tipoGestion(g) === "saldo";
+          return <div key={i} className="space-y-2 rounded-md border p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 break-words">{esSaldo ? `Saldo a favor: ${fmtCOP(g.saldo ?? g.valor ?? 0)}` : g.nombre || g.draft_nombre || "Pedido de cambio"}{g.shopify_url && <> · <Enlace url={g.shopify_url}>Ver en Shopify</Enlace></>}</p>
+              {esSaldo && <Button type="button" size="sm" variant="outline" disabled={reenvio.isPending} onClick={() => reenvio.mutate()}>{reenvio.isPending ? "Reenviando…" : "Reenviar WhatsApp"}</Button>}
+            </div>
+            {esSaldo && <EstadoWhatsapp whatsapp={g.whatsapp} mensajeCliente={g.mensaje_cliente} />}
+          </div>;
+        })}
         <div className="flex flex-wrap gap-2">
           {!hayDraft && <Button disabled={!puedeAccion || !p.puede_crear_draft} onClick={() => abrir("draft")}>Crear pedido de cambio</Button>}
           {!haySaldo && <Button variant="outline" disabled={!puedeAccion || !p.puede_dar_saldo} onClick={() => abrir("saldo")}>Dar saldo a favor</Button>}
@@ -90,6 +108,7 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
       </>}
       {resultado && <div role="status" className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
         <p>{resultado.mensaje || "Cambio gestionado"}</p>
+        <EstadoWhatsapp whatsapp={resultado.whatsapp} mensajeCliente={resultado.mensaje_cliente} />
         <div className="flex flex-wrap gap-3">
           {resultado.draft?.url && <Enlace url={resultado.draft.url}>Abrir en Shopify</Enlace>}
           {resultado.draft?.invoice_url && pagoDraft > 0 && <Button size="sm" variant="outline" onClick={async () => {
@@ -137,6 +156,21 @@ function Articulo({ articulo: a, etiqueta }: { articulo?: ArticuloCambio; etique
   const stock = a?.disponible ?? a?.stock_guayabal ?? a?.stock;
   const sinStock = etiqueta === "Nueva" && a != null && stock != null && Number(stock) <= 0;
   return <div className={sinStock ? "min-w-0 text-red-700" : "min-w-0"}><p className="text-xs">{etiqueta}</p><p className="break-words font-medium">{a?.nombre || "Sin prenda"}</p>{a?.sku && <p className="break-all text-xs">SKU: {a.sku}</p>}{a?.pagado != null && <p>Pagado: {fmtCOP(a.pagado)}</p>}{(a?.precio_actual ?? a?.precio) != null && <p>Precio actual: {fmtCOP(a!.precio_actual ?? a!.precio!)}</p>}{a && (etiqueta === "Nueva" || stock != null) && <p>Stock en Guayabal: {stock ?? "Sin información"}{sinStock && " · Sin stock"}</p>}</div>;
+}
+function EstadoWhatsapp({ whatsapp, mensajeCliente }: { whatsapp?: WhatsappCambio | null; mensajeCliente?: string }) {
+  if (!whatsapp) return null;
+  if (whatsapp.estado === "enviado") return <p className="text-sm font-medium text-green-700">WhatsApp enviado{whatsapp.a ? ` al ${whatsapp.a}` : ""}</p>;
+  return <div className="space-y-2">
+    <p role="alert" className="text-sm font-medium text-red-700">No se pudo enviar el WhatsApp{whatsapp.error ? `: ${whatsapp.error}` : ""}</p>
+    <div className="space-y-2 rounded-md border bg-background p-3">
+      <p className="text-sm font-medium">Comunícate con el cliente</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{mensajeCliente || "No hay un mensaje disponible."}</p>
+      <Button type="button" size="sm" variant="outline" disabled={!mensajeCliente} onClick={async () => {
+        if (!mensajeCliente) return;
+        try { await navigator.clipboard.writeText(mensajeCliente); toast.success("Mensaje copiado"); } catch (e) { toast.error(`No se pudo copiar: ${errMsg(e)}`); }
+      }}>Copiar mensaje</Button>
+    </div>
+  </div>;
 }
 function Enlace({ url, children }: { url: string; children: React.ReactNode }) {
   if (!/^https?:\/\//i.test(url)) return <span>{children}</span>;
