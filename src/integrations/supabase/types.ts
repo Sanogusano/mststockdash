@@ -4887,6 +4887,69 @@ export type Database = {
         }
         Relationships: []
       }
+      reverso_gestiones: {
+        Row: {
+          creado_en: string
+          creado_por: string | null
+          creado_por_email: string | null
+          descuento: number | null
+          detalle: Json | null
+          error: string | null
+          estado: string
+          id: number
+          opcion: string | null
+          shopify_id: string | null
+          shopify_nombre: string | null
+          shopify_url: string | null
+          ticket_id: string
+          tipo: string
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          descuento?: number | null
+          detalle?: Json | null
+          error?: string | null
+          estado?: string
+          id?: never
+          opcion?: string | null
+          shopify_id?: string | null
+          shopify_nombre?: string | null
+          shopify_url?: string | null
+          ticket_id: string
+          tipo: string
+          valor?: number | null
+        }
+        Update: {
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          descuento?: number | null
+          detalle?: Json | null
+          error?: string | null
+          estado?: string
+          id?: never
+          opcion?: string | null
+          shopify_id?: string | null
+          shopify_nombre?: string | null
+          shopify_url?: string | null
+          ticket_id?: string
+          tipo?: string
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_gestiones_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_tickets"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
       reverso_nc_creadas: {
         Row: {
           creado_en: string | null
