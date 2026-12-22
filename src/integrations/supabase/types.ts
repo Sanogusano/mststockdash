@@ -4993,6 +4993,8 @@ export type Database = {
           asignado_email: string | null
           codigo_escaneado: string
           escaneado_en: string
+          escaneado_por: string | null
+          escaneado_por_email: string | null
           estado: string
           notas: string | null
           revisado_en: string | null
@@ -5004,6 +5006,8 @@ export type Database = {
           asignado_email?: string | null
           codigo_escaneado: string
           escaneado_en?: string
+          escaneado_por?: string | null
+          escaneado_por_email?: string | null
           estado?: string
           notas?: string | null
           revisado_en?: string | null
@@ -5014,6 +5018,8 @@ export type Database = {
           asignado_email?: string | null
           codigo_escaneado?: string
           escaneado_en?: string
+          escaneado_por?: string | null
+          escaneado_por_email?: string | null
           estado?: string
           notas?: string | null
           revisado_en?: string | null
@@ -7775,6 +7781,7 @@ export type Database = {
         Returns: string
       }
       _mayorista_tramo: { Args: { p_dias: number }; Returns: string }
+      _reverso_destinatario: { Args: { p_user: string }; Returns: string }
       _vendedor_clave: {
         Args: { p_ns: string; p_user: string }
         Returns: string
@@ -8758,6 +8765,14 @@ export type Database = {
           venta: number
         }[]
       }
+      listar_personal_shoppers: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          nombre: string
+          user_id: string
+        }[]
+      }
       marcar_clave_cambiada: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -8960,8 +8975,12 @@ export type Database = {
           transacciones: number
         }[]
       }
+      reasignar_recepcion: {
+        Args: { p_asignar_a: string; p_ticket_id: string }
+        Returns: Json
+      }
       recibir_paquete: {
-        Args: { p_codigo: string; p_forzar?: boolean }
+        Args: { p_asignar_a?: string; p_codigo: string; p_forzar?: boolean }
         Returns: Json
       }
       refresh_producto_clasificacion: {
