@@ -18,6 +18,7 @@ import {
 import { errMsg, useParamsUrl } from "./useParamsUrl";
 import { GenerarNotaCredito, NotasCreditoGeneradas } from "./NotaCredito";
 import { BotonImprimirNotaCredito } from "./ImprimirNotaCredito";
+import { GestionarCambio } from "./GestionarCambio";
 import { RevisarContenidoSheet } from "./RevisarContenido";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -187,6 +188,8 @@ function DetalleCaso({ caso: c, alRevisar }: { caso: Caso; alRevisar: () => void
         <GenerarNotaCredito caso={c} />
         <BotonImprimirNotaCredito numero={c.nc_ns_numero} />
       </SheetHeader>
+
+      <GestionarCambio ticketId={c.ticket_id} cliente={c.cliente_nombre} />
 
       <Seccion titulo="Línea de tiempo">
         <ol>

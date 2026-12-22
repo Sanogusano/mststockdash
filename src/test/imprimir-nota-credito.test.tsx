@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   role: "admin", rpc: vi.fn(), historial: vi.fn(), fetch: vi.fn(), open: vi.fn(), toastError: vi.fn(), events: [] as string[],
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
+  functions: { invoke: vi.fn().mockResolvedValue({ data: { ok: true, prendas: [], gestiones: [] }, error: null }) },
   rpc: mocks.rpc,
   from: () => ({ select: () => ({ eq: () => ({ order: mocks.historial }) }) }),
 } }));

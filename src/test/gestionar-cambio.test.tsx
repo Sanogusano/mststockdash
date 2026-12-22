@@ -1,0 +1,97 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ role: "admin", invoke: vi.fn(), error: vi.fn() }));
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role }) }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: mocks.invoke } } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: mocks.error } }));
+import { GestionarCambio } from "@/components/ecommerce/cambios/GestionarCambio";
+import { descuentoValido, excedenteCambio, rolPuedeGestionarCambio } from "@/lib/gestionar-cambio";
+
+const preparar = { ok: true, cliente: "Ana", credito: 100000, total_nuevo: 150000, diferencia: 50000, saldo_sugerido: 100000,
+  requiere_opcion: true, puede_crear_draft: true, puede_dar_saldo: true,
+  prendas: [{ devuelta: { nombre: "Camisa original", sku: "A", pagado: 100000 }, nueva: { nombre: "Camisa nueva", sku: "B", precio: 150000, disponible: 0 } }],
+  pago_original: [{ medio: "Visa", autorizacion: "AUT1", valor: 100000 }], errores: ["Sin stock disponible"], avisos: ["Revisar disponibilidad"], gestiones: [] };
+const pintar = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><GestionarCambio ticketId="t1" cliente="Ana" /></QueryClientProvider>);
+beforeEach(() => {
+  mocks.role = "admin"; mocks.error.mockReset(); mocks.invoke.mockReset().mockResolvedValue({ data: preparar, error: null });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("limita la gestión a los tres roles indicados", async () => {
+  for (const role of ["admin", "finanzas", "personal_shopper"]) expect(rolPuedeGestionarCambio(role)).toBe(true);
+  for (const role of ["gerencia", "operaciones", undefined]) expect(rolPuedeGestionarCambio(role)).toBe(false);
+  mocks.role = "operaciones"; pintar(); expect(screen.queryByText("Gestionar cambio")).toBeNull(); expect(mocks.invoke).not.toHaveBeenCalled();
+});
+it("abrir solo prepara, sin crear, y presenta stock, pago y avisos", async () => {
+  pintar(); await screen.findByText("Camisa nueva");
+  expect(mocks.invoke.mock.calls).toEqual([["cambio-gestionar", { body: { modo: "preparar", ticket_id: "t1" } }]]);
+  expect(screen.getByText("Stock en Guayabal: 0 · Sin stock").parentElement?.className).toContain("text-red-700");
+  expect(screen.getByText(/Visa · AUT1/)).toBeTruthy(); expect(screen.getByText("Revisar disponibilidad")).toBeTruthy();
+});
+it("valida el descuento y calcula el excedente para las tres opciones", () => {
+  expect(descuentoValido("50001", 50000)).toBe(false); expect(descuentoValido("-1", 50000)).toBe(false); expect(descuentoValido("", 50000)).toBe(false);
+  expect(descuentoValido("50000", 50000)).toBe(true); expect(descuentoValido("0", 50000)).toBe(true);
+  expect(excedenteCambio(50000, "cliente_paga", 10000)).toBe(50000);
+  expect(excedenteCambio(50000, "igualar", 0)).toBe(0);
+  expect(excedenteCambio(50000, "descuento", 10000)).toBe(40000);
+});
+it.each(["cliente_paga", "igualar", "descuento"] as const)("exige confirmación final y envía la opción %s", async (opcion) => {
+  pintar(); fireEvent.click(await screen.findByRole("button", { name: "Crear pedido de cambio" }));
+  const dialogo = within(screen.getByRole("dialog"));
+  fireEvent.click(dialogo.getByLabelText(opcion === "cliente_paga" ? "El cliente paga el excedente" : opcion === "igualar" ? "Igualar el precio por servicio" : "Aplicar descuento"));
+  if (opcion === "descuento") {
+    fireEvent.change(dialogo.getByLabelText("Valor del descuento"), { target: { value: "50001" } });
+    expect((dialogo.getByRole("button", { name: "Continuar" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(dialogo.getByLabelText("Valor del descuento"), { target: { value: "10000" } });
+  }
+  fireEvent.click(dialogo.getByRole("button", { name: "Continuar" }));
+  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  mocks.invoke.mockImplementation(async (_name, { body }) => ({ data: body.modo === "preparar" ? preparar : { ok: true, mensaje: "Pedido creado", draft: { url: "https://example.com/draft", invoice_url: "https://example.com/pago" }, total_a_pagar: opcion === "igualar" ? 0 : 40000 }, error: null }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar pedido de cambio" }));
+  await screen.findByText("Pedido creado");
+  expect(mocks.invoke).toHaveBeenCalledWith("cambio-gestionar", { body: { modo: "crear_draft", ticket_id: "t1", opcion, descuento_valor: opcion === "descuento" ? 10000 : 0 } });
+  await waitFor(() => expect(mocks.invoke.mock.calls.filter(([, a]) => a.body.modo === "preparar")).toHaveLength(2));
+  expect(screen.queryByRole("dialog")).toBeNull(); expect(screen.queryByRole("button", { name: "Crear pedido de cambio" })).toBeNull();
+  expect(!!screen.queryByRole("button", { name: "Copiar enlace de pago" })).toBe(opcion !== "igualar");
+  if (opcion !== "igualar") {
+    const copiar = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copiar } });
+    fireEvent.click(screen.getByRole("button", { name: "Copiar enlace de pago" }));
+    await waitFor(() => expect(copiar).toHaveBeenCalledWith("https://example.com/pago"));
+  }
+});
+it("el saldo requiere confirmación, informa correo y refresca", async () => {
+  pintar(); fireEvent.click(await screen.findByRole("button", { name: "Dar saldo a favor" }));
+  const d = within(screen.getByRole("dialog")); expect(d.getByText(/Shopify le enviará un correo/)).toBeTruthy(); expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  mocks.invoke.mockImplementation(async (_n, { body }) => ({ data: body.modo === "preparar" ? preparar : { ok: true, mensaje: "Saldo otorgado", saldo: { url: "https://example.com/cliente" } }, error: null }));
+  fireEvent.click(d.getByRole("button", { name: "Confirmar saldo a favor" })); await screen.findByText("Saldo otorgado");
+  expect(mocks.invoke).toHaveBeenCalledWith("cambio-gestionar", { body: { modo: "saldo_favor", ticket_id: "t1" } });
+  expect(screen.getByRole("link", { name: "Ver cliente en Shopify" }).getAttribute("href")).toBe("https://example.com/cliente");
+});
+it("ok=false muestra toast, conserva diálogo y vuelve a preparar", async () => {
+  pintar(); fireEvent.click(await screen.findByRole("button", { name: "Dar saldo a favor" }));
+  mocks.invoke.mockImplementation(async (_n, { body }) => ({ data: body.modo === "preparar" ? preparar : { ok: false, error: "Shopify rechazó la operación" }, error: null }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmar saldo a favor" }));
+  await screen.findByText("Shopify rechazó la operación"); expect(screen.getByRole("dialog")).toBeTruthy(); expect(mocks.error).toHaveBeenCalledWith("Shopify rechazó la operación");
+  await waitFor(() => expect(mocks.invoke.mock.calls.filter(([, a]) => a.body.modo === "preparar")).toHaveLength(2));
+});
+it("oculta los botones de gestiones existentes incluso si la función los habilita", async () => {
+  mocks.invoke.mockResolvedValue({ data: { ...preparar, gestiones: [{ tipo: "draft", nombre: "D100", shopify_url: "https://example.com/draft" }, { tipo: "saldo_favor", valor: 100000, shopify_url: "https://example.com/cliente" }] }, error: null });
+  pintar(); await screen.findByText("D100", { exact: false });
+  expect(screen.queryByRole("button", { name: "Crear pedido de cambio" })).toBeNull(); expect(screen.queryByRole("button", { name: "Dar saldo a favor" })).toBeNull();
+});
+it("sin requiere_opcion abre directamente confirmación, sin ejecutar la acción", async () => {
+  mocks.invoke.mockResolvedValue({ data: { ...preparar, requiere_opcion: false }, error: null });
+  pintar(); fireEvent.click(await screen.findByRole("button", { name: "Crear pedido de cambio" }));
+  expect(screen.getByRole("button", { name: "Confirmar pedido de cambio" })).toBeTruthy(); expect(mocks.invoke).toHaveBeenCalledTimes(1);
+});
+it("preparar ok=false informa en toast y deshabilita acciones", async () => {
+  mocks.invoke.mockResolvedValue({ data: { ...preparar, ok: false, error: "Caso no disponible" }, error: null });
+  pintar(); await screen.findByText("Caso no disponible");
+  expect(mocks.error).toHaveBeenCalledWith("Caso no disponible");
+  expect((screen.getByRole("button", { name: "Crear pedido de cambio" }) as HTMLButtonElement).disabled).toBe(true);
+});

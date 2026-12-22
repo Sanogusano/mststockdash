@@ -1,0 +1,144 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useUserRole } from "@/hooks/useUserRole";
+import { fmtCOP } from "@/lib/finanzas-format";
+import { descuentoValido, excedenteCambio, invocarGestionCambio, rolPuedeGestionarCambio, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio } from "@/lib/gestionar-cambio";
+import { errMsg } from "./useParamsUrl";
+
+export function GestionarCambio({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
+  const { role } = useUserRole();
+  return rolPuedeGestionarCambio(role) ? <ContenidoGestion key={ticketId} ticketId={ticketId} cliente={cliente} /> : null;
+}
+
+function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
+  const qc = useQueryClient();
+  const [dialogo, setDialogo] = useState<"draft" | "saldo" | null>(null);
+  const [paso, setPaso] = useState<"opcion" | "confirmar">("confirmar");
+  const [opcion, setOpcion] = useState<OpcionCambio>("cliente_paga");
+  const [descuento, setDescuento] = useState("");
+  const [resultado, setResultado] = useState<PreparacionCambio | null>(null);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ["gestionar-cambio", ticketId], staleTime: 0, refetchOnWindowFocus: false, retry: false,
+    queryFn: async () => {
+      const respuesta = await invocarGestionCambio({ modo: "preparar", ticket_id: ticketId });
+      if (respuesta.ok === false) toast.error(respuesta.error || respuesta.errores?.join(" · ") || respuesta.mensaje || "No se pudo preparar el cambio");
+      return respuesta;
+    } });
+  const p = q.data;
+  const diferencia = Number(p?.diferencia ?? 0);
+  const valido = opcion !== "descuento" || descuentoValido(descuento, diferencia);
+  const importeDescuento = opcion === "descuento" ? Number(descuento) : 0;
+  const excedente = excedenteCambio(diferencia, opcion, Number.isFinite(importeDescuento) ? importeDescuento : 0);
+  const gestiones = p?.gestiones ?? [];
+  const hayDraft = gestiones.some((g) => tipoGestion(g) === "draft") || !!resultado?.draft;
+  const haySaldo = gestiones.some((g) => tipoGestion(g) === "saldo") || !!resultado?.saldo;
+  const accion = useMutation({
+    mutationFn: () => invocarGestionCambio(dialogo === "saldo"
+      ? { modo: "saldo_favor", ticket_id: ticketId }
+      : { modo: "crear_draft", ticket_id: ticketId, opcion, descuento_valor: importeDescuento }),
+    onSuccess: (r) => {
+      if (r.ok !== true) {
+        const mensaje = r.error || r.errores?.join(" · ") || r.mensaje || "No se pudo gestionar el cambio";
+        setFallo(mensaje); toast.error(mensaje); return;
+      }
+      setResultado(r); setDialogo(null); setFallo(null); toast.success(r.mensaje || "Cambio gestionado");
+      void qc.invalidateQueries({ queryKey: ["casos-cambios-garantias"] });
+      void qc.invalidateQueries({ queryKey: ["mis-paquetes"] });
+    },
+    onError: (e) => { setFallo(errMsg(e)); toast.error(errMsg(e)); },
+    onSettled: () => { void q.refetch(); },
+  });
+  const abrir = (tipo: "draft" | "saldo") => {
+    setFallo(null); setOpcion("cliente_paga"); setDescuento("");
+    setPaso(tipo === "draft" && p?.requiere_opcion ? "opcion" : "confirmar"); setDialogo(tipo);
+  };
+  const nombreCliente = typeof p?.cliente === "string" ? p.cliente : p?.cliente?.nombre || cliente || "el cliente";
+  const pago = p?.pago_original;
+  const puedeAccion = p?.ok === true && !q.isFetching && !accion.isPending;
+  const pagoDraft = Number(resultado?.total_a_pagar ?? resultado?.draft?.total_a_pagar ?? 0);
+  return (
+    <section aria-label="Gestionar cambio" className="min-w-0 space-y-3 rounded-lg border p-4">
+      <h3 className="font-semibold">Gestionar cambio</h3>
+      {q.isLoading && <p className="text-sm text-muted-foreground">Preparando cambio…</p>}
+      {q.error && <div role="alert" className="text-sm text-red-700">{errMsg(q.error)} <Button variant="outline" size="sm" onClick={() => void q.refetch()}>Reintentar</Button></div>}
+      {p && <>
+        {p.ok !== true && <p role="alert" className="text-sm text-red-700">{p.error || p.mensaje || "No se pudo preparar el cambio"}</p>}
+        <div className="space-y-2">{(p.prendas ?? []).map((prenda, i) => (
+          <div key={i} className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-[1fr_auto_1fr]">
+            <Articulo articulo={prenda.devuelta} etiqueta="Devuelta" />
+            <span aria-hidden className="text-muted-foreground">→</span>
+            <Articulo articulo={prenda.nueva} etiqueta="Nueva" />
+          </div>
+        ))}</div>
+        <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+          {[ ["Crédito del cliente", p.credito], ["Total de lo nuevo", p.total_nuevo], ["Diferencia", p.diferencia] ].map(([label, value]) => (
+            <div key={String(label)} className="rounded-md bg-muted/40 p-2"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{value != null ? fmtCOP(Number(value)) : "—"}</dd></div>
+          ))}
+        </dl>
+        <div className="space-y-1 break-words text-sm"><p className="font-medium">Pago original</p>{pago?.length ? pago.map((item, i) => <p key={i}>{[item.medio, item.autorizacion || item.id, item.valor != null ? fmtCOP(item.valor) : null].filter(Boolean).join(" · ") || "Sin información"}</p>) : <p>Sin información</p>}</div>
+        {(p.errores ?? []).map((e, i) => <p role="alert" key={i} className="text-sm text-red-700">{e}</p>)}
+        {(p.avisos ?? []).map((a, i) => <p key={i} className="text-sm text-amber-700">{a}</p>)}
+        {gestiones.map((g, i) => <p key={i} className="break-words text-sm">{tipoGestion(g) === "saldo" ? `Saldo a favor: ${fmtCOP(g.saldo ?? g.valor ?? 0)}` : g.nombre || g.draft_nombre || "Pedido de cambio"}{g.shopify_url && <> · <Enlace url={g.shopify_url}>Ver en Shopify</Enlace></>}</p>)}
+        <div className="flex flex-wrap gap-2">
+          {!hayDraft && <Button disabled={!puedeAccion || !p.puede_crear_draft} onClick={() => abrir("draft")}>Crear pedido de cambio</Button>}
+          {!haySaldo && <Button variant="outline" disabled={!puedeAccion || !p.puede_dar_saldo} onClick={() => abrir("saldo")}>Dar saldo a favor</Button>}
+        </div>
+      </>}
+      {resultado && <div role="status" className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
+        <p>{resultado.mensaje || "Cambio gestionado"}</p>
+        <div className="flex flex-wrap gap-3">
+          {resultado.draft?.url && <Enlace url={resultado.draft.url}>Abrir en Shopify</Enlace>}
+          {resultado.draft?.invoice_url && pagoDraft > 0 && <Button size="sm" variant="outline" onClick={async () => {
+            try { await navigator.clipboard.writeText(resultado.draft!.invoice_url!); toast.success("Enlace de pago copiado"); } catch (e) { toast.error(`No se pudo copiar: ${errMsg(e)}`); }
+          }}>Copiar enlace de pago</Button>}
+          {resultado.saldo?.url && <Enlace url={resultado.saldo.url}>Ver cliente en Shopify</Enlace>}
+        </div>
+      </div>}
+      <Dialog open={dialogo !== null} onOpenChange={(open) => { if (!open && !accion.isPending) setDialogo(null); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{dialogo === "saldo" ? "Confirmar saldo a favor" : paso === "opcion" ? "Elegir opción de cambio" : "Confirmar pedido de cambio"}</DialogTitle>
+            <DialogDescription>{dialogo === "saldo"
+              ? `Se le darán ${fmtCOP(p?.saldo_sugerido ?? 0)} como crédito en tienda a ${nombreCliente} y Shopify le enviará un correo. ¿Continuar?`
+              : paso === "opcion" ? `La prenda nueva cuesta ${fmtCOP(diferencia)} más. ¿Qué hacemos?` : `Se creará un pedido de cambio para ${nombreCliente}. No se crea hasta confirmar.`}</DialogDescription>
+          </DialogHeader>
+          {dialogo === "draft" && <>
+            {paso === "opcion" ? <fieldset className="space-y-3 text-sm">
+              <legend className="sr-only">Qué hacer con el excedente</legend>
+              {([ ["cliente_paga", "El cliente paga el excedente"], ["igualar", "Igualar el precio por servicio"], ["descuento", "Aplicar descuento"] ] as const).map(([value, label]) => (
+                <label key={value} className="flex cursor-pointer items-center gap-2 rounded-md border p-3"><input type="radio" name={`opcion-${ticketId}`} checked={opcion === value} onChange={() => setOpcion(value)} />{label}</label>
+              ))}
+              {opcion === "descuento" && <div className="space-y-1"><label htmlFor="descuento-cambio">Valor del descuento</label><Input id="descuento-cambio" type="number" min={0} max={Math.max(0, diferencia)} step="any" value={descuento} onChange={(e) => setDescuento(e.target.value)} /><p className="text-xs text-muted-foreground">Máximo {fmtCOP(Math.max(0, diferencia))}</p>{!valido && <p role="alert" className="text-red-700">Ingresa un descuento entre cero y la diferencia.</p>}</div>}
+            </fieldset> : <div className="space-y-2 text-sm">
+              {(p?.prendas ?? []).map((prenda, i) => <p key={i}>{prenda.devuelta?.nombre || "Prenda devuelta"} → {prenda.nueva?.nombre || "Prenda nueva"} {prenda.nueva?.sku && `(${prenda.nueva.sku})`}</p>)}
+              <p>Total de lo nuevo: {fmtCOP(p?.total_nuevo ?? 0)} · Crédito: {fmtCOP(p?.credito ?? 0)}</p>
+              <p>{opcion === "igualar" ? "Igualar el precio por servicio" : opcion === "descuento" ? `Descuento: ${fmtCOP(importeDescuento)}` : "El cliente paga el excedente"}</p>
+            </div>}
+            <p aria-live="polite" className="text-sm font-semibold">El cliente paga {fmtCOP(excedente)}</p>
+          </>}
+          {fallo && <p role="alert" className="text-sm text-red-700">{fallo}</p>}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" disabled={accion.isPending} onClick={() => setDialogo(null)}>Cancelar</Button>
+            {dialogo === "draft" && paso === "confirmar" && p?.requiere_opcion && <Button variant="outline" disabled={accion.isPending} onClick={() => setPaso("opcion")}>Volver</Button>}
+            {dialogo === "draft" && paso === "opcion" ? <Button disabled={!valido} onClick={() => setPaso("confirmar")}>Continuar</Button>
+              : <Button disabled={!puedeAccion || (dialogo === "draft" ? !valido || !p?.puede_crear_draft || hayDraft : !p?.puede_dar_saldo || haySaldo)} onClick={() => { setFallo(null); accion.mutate(); }}>{accion.isPending ? "Procesando…" : dialogo === "saldo" ? "Confirmar saldo a favor" : "Confirmar pedido de cambio"}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function Articulo({ articulo: a, etiqueta }: { articulo?: ArticuloCambio; etiqueta: string }) {
+  const stock = a?.disponible ?? a?.stock_guayabal ?? a?.stock;
+  const sinStock = etiqueta === "Nueva" && a != null && stock != null && Number(stock) <= 0;
+  return <div className={sinStock ? "min-w-0 text-red-700" : "min-w-0"}><p className="text-xs">{etiqueta}</p><p className="break-words font-medium">{a?.nombre || "Sin prenda"}</p>{a?.sku && <p className="break-all text-xs">SKU: {a.sku}</p>}{a?.pagado != null && <p>Pagado: {fmtCOP(a.pagado)}</p>}{(a?.precio_actual ?? a?.precio) != null && <p>Precio actual: {fmtCOP(a!.precio_actual ?? a!.precio!)}</p>}{a && (etiqueta === "Nueva" || stock != null) && <p>Stock en Guayabal: {stock ?? "Sin información"}{sinStock && " · Sin stock"}</p>}</div>;
+}
+function Enlace({ url, children }: { url: string; children: React.ReactNode }) {
+  if (!/^https?:\/\//i.test(url)) return <span>{children}</span>;
+  return <a className="font-medium underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer">{children}</a>;
+}

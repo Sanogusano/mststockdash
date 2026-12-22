@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), historial: vi.fn(), eq: vi.fn(), role: "finanzas", toast: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  rpc: mocks.rpc, functions: { invoke: mocks.invoke },
+  rpc: mocks.rpc, functions: { invoke: (name: string, options: unknown) => name === "cambio-gestionar"
+    ? Promise.resolve({ data: { ok: true, prendas: [], gestiones: [] }, error: null })
+    : mocks.invoke(name, options) },
   from: (t: string) => ({ select: () => ({ eq: (c: string, v: string) => { mocks.eq(t, c, v); return { order: mocks.historial }; } }) }),
 } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co" } }, loading: false }) }));

@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Gestionar cambio en el detalle: preparación con la estructura suministrada, opciones y confirmación de draft, saldo, errores sin cerrar y refresco; 508 pruebas aprobadas y revisión escritorio/móvil con respuestas simuladas.
+- [ ] Verificar Gestionar cambio con sesión real: creación de draft/saldo y estructura de gestiones existentes; no se ejecutan operaciones reales sin confirmación del propietario.
+
 - [x] Recibir paquetes: asignación admin persistente durante la apertura, reasignación con mensaje y refresco, nombres de asignado/receptor, 497 pruebas aprobadas y revisión visual en escritorio/móvil sin tocar el escáner.
 
 - [x] Crear CRM Tiendas en /crm-tiendas: acceso por rol y bloqueo de crm_tienda, clientes para contactar con freno, panel Preparar mensaje, biblioteca de piezas y aviso de Showroom en el catálogo público; 12 pruebas con respuestas simuladas.
