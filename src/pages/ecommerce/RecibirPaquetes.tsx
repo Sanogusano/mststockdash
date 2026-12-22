@@ -8,15 +8,25 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { DESTINO_YO, DialogoReasignarRecepcion, SelectorPersonalShopper } from "@/components/ecommerce/cambios/AsignacionRecepcion";
 import { cn } from "@/lib/utils";
 import {
-  claseRecepcion, etiquetaRecepcion, horaEscaneo, type PrendaResumen, type RespuestaRecibir, type ResumenTicket,
+  claseRecepcion, esMiCaso, etiquetaRecepcion, horaEscaneo, nombreAsignado, type PrendaResumen, type RespuestaRecibir, type ResumenTicket,
 } from "@/lib/recibir-paquetes";
 import { Escaner } from "@/components/ecommerce/cambios/Escaner";
 import { RevisarContenidoSheet } from "@/components/ecommerce/cambios/RevisarContenido";
 import { errMsg, useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
 
-type MiPaquete = { ticket_id: string; estado: string | null; escaneado_en: string | null; ticket: string | null; cliente: string | null };
+type MiPaquete = {
+  ticket_id: string;
+  estado: string | null;
+  escaneado_en: string | null;
+  asignado_email: string | null;
+  escaneado_por_email: string | null;
+  ticket: string | null;
+  cliente: string | null;
+};
 const grande = "w-full h-14 text-base";
 const TARJETA = {
   verde: "border-emerald-300 bg-emerald-50 text-emerald-900",
@@ -51,11 +61,17 @@ export default function RecibirPaquetesPage() {
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [codigo, setCodigo] = useState("");
+  const [destino, setDestino] = useState(DESTINO_YO);
+  const [reasignando, setReasignando] = useState<MiPaquete | null>(null);
   const manualRef = useRef<HTMLInputElement>(null);
+  const { isAdmin } = useUserRole();
 
   const recibir = useMutation({
-    mutationFn: async (v: { codigo: string; forzar?: boolean }) => {
-      const { data, error } = await (supabase.rpc as any)("recibir_paquete", v.forzar ? { p_codigo: v.codigo, p_forzar: true } : { p_codigo: v.codigo });
+    mutationFn: async (v: { codigo: string; forzar?: boolean; asignarA?: string | null }) => {
+      const parametros: Record<string, unknown> = { p_codigo: v.codigo };
+      if (v.forzar) parametros.p_forzar = true;
+      if (isAdmin) parametros.p_asignar_a = v.asignarA ?? null;
+      const { data, error } = await (supabase.rpc as any)("recibir_paquete", parametros);
       if (error) throw error;
       return (data ?? {}) as RespuestaRecibir;
     },
@@ -69,7 +85,7 @@ export default function RecibirPaquetesPage() {
     const limpio = c.trim();
     if (!limpio || recibir.isPending) return;
     setCodigo(limpio);
-    recibir.mutate({ codigo: limpio, forzar });
+    recibir.mutate({ codigo: limpio, forzar, asignarA: destino === DESTINO_YO ? null : destino });
   };
   const escanear = () => { recibir.reset(); setErrorCamara(null); setErrorFoto(null); setEscaneando(true); };
   const fotoFallida = (mensaje: string) => {
@@ -84,9 +100,9 @@ export default function RecibirPaquetesPage() {
     enabled: !!uid,
     queryFn: async (): Promise<MiPaquete[]> => {
       const { data, error } = await (supabase as any).from("reverso_recepciones")
-        .select("ticket_id, estado, escaneado_en").eq("asignado_a", uid).order("escaneado_en", { ascending: false }).limit(100);
+        .select("ticket_id, estado, escaneado_en, asignado_email, escaneado_por_email").eq("asignado_a", uid).order("escaneado_en", { ascending: false }).limit(100);
       if (error) throw error;
-      const filas = (data ?? []) as { ticket_id: string; estado: string | null; escaneado_en: string | null }[];
+      const filas = (data ?? []) as Omit<MiPaquete, "ticket" | "cliente">[];
       if (filas.length === 0) return [];
       const t = await (supabase as any).from("reverso_tickets").select("ticket_id, referencia, cliente_nombre").in("ticket_id", filas.map((f) => f.ticket_id));
       if (t.error) throw t.error;
@@ -114,6 +130,7 @@ export default function RecibirPaquetesPage() {
 
           <div className="mx-auto w-full max-w-xl p-4 space-y-5 min-w-0">
             <section className="space-y-3">
+              {isAdmin && <SelectorPersonalShopper id="asignar-a" value={destino} onChange={setDestino} disabled={recibir.isPending} />}
               {escaneando ? (
                 <>
                   <Escaner
@@ -165,7 +182,7 @@ export default function RecibirPaquetesPage() {
               <section aria-live="polite" data-testid="resultado-paquete">
                 {r.ok === true ? (
                   <div className={cn("rounded-lg border-2 p-4 space-y-3", TARJETA.verde)}>
-                    <p className="text-lg font-semibold">Paquete recibido · asignado a ti</p>
+                    <p className="text-lg font-semibold">{r.mensaje || "Paquete recibido"}</p>
                     <DatosCaso caso={caso} />
                     <ListaPrendas prendas={caso?.prendas} />
                     {caso && <Button type="button" className={grande} onClick={() => revisar(caso.ticket_id)}>Revisar contenido ahora</Button>}
@@ -216,15 +233,21 @@ export default function RecibirPaquetesPage() {
               {mios.data?.length === 0 && <p className="text-sm text-muted-foreground">Aún no has recibido paquetes.</p>}
               <ul className="space-y-2">
                 {(mios.data ?? []).map((p) => (
-                  <li key={p.ticket_id}>
+                  <li key={p.ticket_id} className="overflow-hidden rounded-lg border border-border">
                     <button type="button" onClick={() => revisar(p.ticket_id)}
-                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-border p-3 text-left hover:bg-muted/40">
+                      className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none">
                       <span className="min-w-0">
                         <span className="block truncate text-base font-medium text-foreground">{p.ticket || p.ticket_id} · {p.cliente || "Sin nombre"}</span>
                         <span className="block text-sm text-muted-foreground">{horaEscaneo(p.escaneado_en)}</span>
+                        <NombresRecepcion asignado={p.asignado_email} escaneado={p.escaneado_por_email} />
                       </span>
                       <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap", claseRecepcion(p.estado))}>{etiquetaRecepcion(p.estado)}</span>
                     </button>
+                    {isAdmin && (
+                      <div className="flex justify-end border-t border-border/60 bg-muted/10 px-3 py-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setReasignando(p)}>Reasignar</Button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -233,6 +256,14 @@ export default function RecibirPaquetesPage() {
         </main>
       </div>
       <RevisarContenidoSheet />
+      {isAdmin && (
+        <DialogoReasignarRecepcion
+          key={reasignando?.ticket_id ?? "sin-caso"}
+          paquete={reasignando}
+          onClose={() => setReasignando(null)}
+          onReasignado={() => { void qc.invalidateQueries({ queryKey: ["mis-paquetes"] }); }}
+        />
+      )}
     </SidebarProvider>
   );
 }
@@ -244,7 +275,21 @@ function DatosCaso({ caso }: { caso: ResumenTicket | null }) {
       <p className="font-semibold">{caso.ticket || caso.ticket_id}</p>
       <p>{caso.cliente || "Sin nombre"}</p>
       {caso.pedido && <p className="text-sm opacity-80">Pedido #{caso.pedido}</p>}
+      <NombresRecepcion asignado={caso.recepcion?.asignado_email} escaneado={caso.recepcion?.escaneado_por_email} />
     </div>
+  );
+}
+
+function NombresRecepcion({ asignado, escaneado }: { asignado: string | null | undefined; escaneado: string | null | undefined }) {
+  const nombreAsignacion = nombreAsignado(asignado);
+  const nombreEscaneo = nombreAsignado(escaneado);
+  const distintoEscaneo = !!nombreEscaneo && !esMiCaso(asignado, escaneado);
+  if (!nombreAsignacion && !distintoEscaneo) return null;
+  return (
+    <span className="mt-1 block space-y-0.5 text-sm opacity-80">
+      {nombreAsignacion && <span className="block">Asignado a: {nombreAsignacion}</span>}
+      {distintoEscaneo && <span className="block">Recibido por: {nombreEscaneo}</span>}
+    </span>
   );
 }
 

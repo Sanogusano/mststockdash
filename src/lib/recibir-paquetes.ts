@@ -41,7 +41,13 @@ export type PrendaResumen = {
   producto_id: string; sku?: string | null; nombre?: string | null; motivo?: string | null; grupo?: string | null;
   comentario?: string | null; revision?: { resultado?: string | null; comentario?: string | null } | null;
 };
-export type Recepcion = { estado?: string | null; notas?: string | null; asignado_email?: string | null; escaneado_en?: string | null };
+export type Recepcion = {
+  estado?: string | null;
+  notas?: string | null;
+  asignado_email?: string | null;
+  escaneado_por_email?: string | null;
+  escaneado_en?: string | null;
+};
 export type ResumenTicket = {
   ticket_id: string; ticket?: string | null; cliente?: string | null; telefono?: string | null; pedido?: string | number | null;
   guia?: string | null; url_reverso?: string | null; nc_ns_numero?: string | null;

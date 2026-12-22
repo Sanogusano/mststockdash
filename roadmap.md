@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Recibir paquetes: asignación admin persistente durante la apertura, reasignación con mensaje y refresco, nombres de asignado/receptor, 497 pruebas aprobadas y revisión visual en escritorio/móvil sin tocar el escáner.
+
 - [x] Crear CRM Tiendas en /crm-tiendas: acceso por rol y bloqueo de crm_tienda, clientes para contactar con freno, panel Preparar mensaje, biblioteca de piezas y aviso de Showroom en el catálogo público; 12 pruebas con respuestas simuladas.
 - [ ] Pestaña Enviados de CRM Tiendas: espera una función en Supabase que liste los envíos de la tienda (y dónde guardar el nombre de la asesora).
 - [ ] Verificar CRM Tiendas con sesión real: generar mensaje, copiar imagen, subir pieza y abrir WhatsApp Web.

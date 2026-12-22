@@ -23,7 +23,7 @@ vi.mock("@/integrations/supabase/client", () => {
   return { supabase: { rpc: mocks.rpc, functions: { invoke: mocks.invoke }, from: consulta } };
 });
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co" } }, loading: false }) }));
-vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: false, loading: false }) }));
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: mocks.role === "admin", loading: false }) }));
 vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
 vi.mock("barcode-detector/ponyfill", () => ({
@@ -42,7 +42,8 @@ const prendas = [
   { producto_id: "p2", nombre: "CAMISA BLANCA", motivo: "Defecto de fábrica", grupo: "Garantía (defecto)", comentario: null, revision: null },
 ];
 const caso = { ticket_id: "t1", ticket: "#R1400", cliente: "Ana Gómez", pedido: "1270000", recepcion: { estado: "revisar_contenido", notas: null }, prendas };
-const recibido = { ok: true, mensaje: "Paquete recibido.", caso };
+const MENSAJE_RECIBIDO = "Paquete recibido. Queda asignado a ti para revisar el contenido.";
+const recibido = { ok: true, mensaje: MENSAJE_RECIBIDO, caso };
 let respuestas: Record<string, unknown>;
 
 const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -57,7 +58,16 @@ const digitar = (texto: string) => {
 
 beforeEach(() => {
   mocks.role = "personal_shopper";
-  respuestas = { recibir_paquete: recibido, reverso_resumen_ticket: caso, revisar_contenido: { ok: true, estado: "contenido_ok", caso } };
+  respuestas = {
+    recibir_paquete: recibido,
+    reverso_resumen_ticket: caso,
+    revisar_contenido: { ok: true, estado: "contenido_ok", caso },
+    listar_personal_shoppers: [
+      { user_id: "ps1", nombre: "Ana Mira", email: "ana.mira@monastery.co" },
+      { user_id: "ps2", nombre: "Luis Mora", email: "luis.mora@monastery.co" },
+    ],
+    reasignar_recepcion: { ok: true, mensaje: "Caso reasignado a ana.mira@monastery.co" },
+  };
   mocks.rpc.mockReset().mockImplementation(async (fn: string) => ({ data: respuestas[fn], error: null }));
   mocks.invoke.mockReset();
   mocks.filtro.mockReset();
@@ -74,6 +84,7 @@ beforeEach(() => {
   mocks.lector.bitmap.mockReset().mockResolvedValue({ close: vi.fn() });
   mocks.lector.opciones = null;
   vi.stubGlobal("createImageBitmap", mocks.lector.bitmap);
+  Object.defineProperty(Element.prototype, "scrollIntoView", { value: vi.fn(), configurable: true });
   Object.defineProperty(HTMLMediaElement.prototype, "play", { value: vi.fn().mockResolvedValue(undefined), configurable: true });
   Object.defineProperty(HTMLMediaElement.prototype, "readyState", { value: 4, configurable: true });
   Object.defineProperty(navigator, "vibrate", { value: vi.fn(), configurable: true });
@@ -123,7 +134,7 @@ it("abre la cámara trasera en alta resolución con los seis formatos; al leer v
   expect(mocks.lector.getUserMedia).toHaveBeenCalledWith({
     video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
   });
-  expect(await screen.findByText("Paquete recibido · asignado a ti", {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(await screen.findByText(MENSAJE_RECIBIDO, {}, { timeout: 3000 })).toBeInTheDocument();
   expect(mocks.lector.opciones).toEqual({ formats: ["code_128", "code_39", "itf", "qr_code", "data_matrix", "pdf417"] });
   expect(mocks.lector.detect).toHaveBeenCalledTimes(3);
   expect(mocks.lector.detect.mock.calls[0][0]).toBe(video);
@@ -139,7 +150,7 @@ it("lee una foto con el mismo detector y recibe exactamente el mismo caso", asyn
   await waitFor(() => expect(botonFoto).toBeEnabled());
   const archivo = new File(["guia"], "guia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Seleccionar foto de la guía"), { target: { files: [archivo] } });
-  expect(await screen.findByText("Paquete recibido · asignado a ti")).toBeInTheDocument();
+  expect(await screen.findByText(MENSAJE_RECIBIDO)).toBeInTheDocument();
   expect(mocks.lector.bitmap).toHaveBeenCalledWith(archivo);
   expect(mocks.lector.detect).toHaveBeenCalledWith(await mocks.lector.bitmap.mock.results[0].value);
   expect(mocks.lector.stop).toHaveBeenCalledTimes(1);
@@ -230,6 +241,92 @@ it("digitando la guía muestra la tarjeta verde con ticket, cliente, pedido y pr
   fireEvent.click(within(tarjeta).getByRole("button", { name: "Revisar contenido ahora" }));
   expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
   expect(llamadas("reverso_resumen_ticket")).toEqual([{ p_ticket_id: "t1" }]);
+});
+
+it("admin empieza en Yo y conserva la persona elegida en recepciones seguidas", async () => {
+  mocks.role = "admin";
+  const mensaje = "Paquete recibido y asignado a ana.mira@monastery.co para revisar el contenido.";
+  respuestas.recibir_paquete = { ...recibido, mensaje };
+  pintar();
+  const selector = await screen.findByRole("combobox", { name: "Asignar a" });
+  await waitFor(() => expect(selector).toBeEnabled());
+  expect(selector).toHaveTextContent("Yo");
+  expect(mocks.rpc).toHaveBeenCalledWith("listar_personal_shoppers");
+
+  digitar("700");
+  expect(await screen.findByText(mensaje)).toBeInTheDocument();
+  expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "700", p_asignar_a: null }]);
+
+  fireEvent.click(selector);
+  fireEvent.click(await screen.findByRole("option", { name: "Ana Mira · ana.mira@monastery.co" }));
+  await waitFor(() => expect(selector).toHaveTextContent("Ana Mira"));
+  digitar("701");
+  await waitFor(() => expect(llamadas("recibir_paquete")).toHaveLength(2));
+  digitar("702");
+  await waitFor(() => expect(llamadas("recibir_paquete")).toHaveLength(3));
+  expect(llamadas("recibir_paquete")).toEqual([
+    { p_codigo: "700", p_asignar_a: null },
+    { p_codigo: "701", p_asignar_a: "ps1" },
+    { p_codigo: "702", p_asignar_a: "ps1" },
+  ]);
+});
+
+it("otros roles no ven Asignar a ni Reasignar ni consultan el listado administrativo", async () => {
+  mocks.tabla.mockImplementation(async (t: string) => t === "reverso_recepciones"
+    ? { data: [{ ticket_id: "t1", estado: "novedad", escaneado_en: "2026-12-18T15:30:00+00:00" }], error: null }
+    : { data: [{ ticket_id: "t1", referencia: "#R1400", cliente_nombre: "Ana Gómez" }], error: null });
+  pintar();
+  expect(await screen.findByRole("button", { name: /#R1400 · Ana Gómez/ })).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Asignar a" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reasignar" })).not.toBeInTheDocument();
+  expect(llamadas("listar_personal_shoppers")).toEqual([]);
+});
+
+it("admin reasigna desde la lista, ve el mensaje devuelto y refresca los paquetes", async () => {
+  mocks.role = "admin";
+  mocks.tabla.mockImplementation(async (t: string) => t === "reverso_recepciones"
+    ? { data: [{ ticket_id: "t1", estado: "novedad", escaneado_en: "2026-12-18T15:30:00+00:00", asignado_email: "admin@monastery.co", escaneado_por_email: "admin@monastery.co" }], error: null }
+    : { data: [{ ticket_id: "t1", referencia: "#R1400", cliente_nombre: "Ana Gómez" }], error: null });
+  pintar();
+  expect(await screen.findByRole("button", { name: /#R1400 · Ana Gómez/ })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Asignar a" })).toBeEnabled());
+  const cargasIniciales = mocks.tabla.mock.calls.filter((c) => c[0] === "reverso_recepciones").length;
+  fireEvent.click(screen.getByRole("button", { name: "Reasignar" }));
+  const dialogo = await screen.findByRole("dialog", { name: "Reasignar caso" });
+  const selector = within(dialogo).getByRole("combobox", { name: "Asignar a" });
+  await waitFor(() => expect(selector).toBeEnabled());
+  fireEvent.click(selector);
+  fireEvent.click(await screen.findByRole("option", { name: "Ana Mira · ana.mira@monastery.co" }));
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Reasignar" }));
+
+  expect(await within(dialogo).findByRole("status")).toHaveTextContent("Caso reasignado a ana.mira@monastery.co");
+  expect(llamadas("reasignar_recepcion")).toEqual([{ p_ticket_id: "t1", p_asignar_a: "ps1" }]);
+  await waitFor(() => expect(mocks.tabla.mock.calls.filter((c) => c[0] === "reverso_recepciones").length).toBeGreaterThan(cargasIniciales));
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Cerrar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Reasignar caso" })).not.toBeInTheDocument());
+});
+
+it("muestra Asignado a y Recibido por solo cuando son personas distintas", async () => {
+  respuestas.recibir_paquete = {
+    ...recibido,
+    caso: { ...caso, recepcion: { ...caso.recepcion, asignado_email: "ana.mira@monastery.co", escaneado_por_email: "admin@monastery.co" } },
+  };
+  pintar();
+  digitar("700");
+  const tarjeta = await screen.findByTestId("resultado-paquete");
+  expect(within(tarjeta).getByText("Asignado a: ana.mira")).toBeInTheDocument();
+  expect(within(tarjeta).getByText("Recibido por: admin")).toBeInTheDocument();
+
+  cleanup();
+  respuestas.recibir_paquete = {
+    ...recibido,
+    caso: { ...caso, recepcion: { ...caso.recepcion, asignado_email: "ana.mira@monastery.co", escaneado_por_email: "ana.mira@monastery.co" } },
+  };
+  pintar();
+  digitar("701");
+  const mismaPersona = await screen.findByTestId("resultado-paquete");
+  expect(within(mismaPersona).getByText("Asignado a: ana.mira")).toBeInTheDocument();
+  expect(within(mismaPersona).queryByText(/Recibido por:/)).not.toBeInTheDocument();
 });
 
 it("ya recibido: tarjeta ámbar con Ver caso que abre la revisión si está por revisar", async () => {
