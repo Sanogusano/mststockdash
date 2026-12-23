@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Limitar el rol Calidad a Cambios y Garantías y habilitar recepción, revisión, gestión de cambio e impresión; pruebas de menú, redirección y botones, y revisión escritorio/móvil con respuestas simuladas. Generar nota crédito permanece oculto para Calidad.
+
 - [x] Módulo Cambios y Garantías: recibir sin guía con guía real opcional, aviso de garantía, responsables por rol, pedido parcial, pestañas Entregas a bodega (acta carta imprimible, recepción de lotes) y Registro de garantías (Excel de 16 columnas), rol Calidad creado. Pruebas y revisión escritorio/móvil con respuestas simuladas.
 - [ ] Verificar el módulo con sesión real: recibir sin guía, crear un lote, imprimir el acta en papel y recibirlo; asignar el rol Calidad a un usuario.
 

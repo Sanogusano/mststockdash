@@ -2,6 +2,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { rutaForzada } from "@/lib/crm-tiendas";
 import { RUTA_CAMBIAR_CLAVE, debeCambiarClave } from "@/lib/cambiar-clave";
+import { rutaForzadaCalidad } from "@/lib/rol-calidad";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth();
@@ -29,6 +30,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const destino = rutaForzada(session.user?.app_metadata?.role, pathname, session.user?.app_metadata?.location_id);
   if (destino) return <Navigate to={destino} replace />;
 
+  const destinoCalidad = rutaForzadaCalidad(session.user?.app_metadata?.role, pathname);
+  if (destinoCalidad) return <Navigate to={destinoCalidad} replace />;
+
   return <>{children}</>;
 }
 
@@ -38,5 +42,7 @@ export function RedirigeCrmTienda({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   if (debeCambiarClave(session)) return <Navigate to={RUTA_CAMBIAR_CLAVE} replace />;
   const destino = rutaForzada(session?.user?.app_metadata?.role, pathname, session?.user?.app_metadata?.location_id);
-  return destino ? <Navigate to={destino} replace /> : <>{children}</>;
+  if (destino) return <Navigate to={destino} replace />;
+  const destinoCalidad = rutaForzadaCalidad(session?.user?.app_metadata?.role, pathname);
+  return destinoCalidad ? <Navigate to={destinoCalidad} replace /> : <>{children}</>;
 }

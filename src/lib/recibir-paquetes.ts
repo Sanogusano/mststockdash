@@ -29,6 +29,9 @@ export function mensajeErrorCamara(error: unknown): string {
 
 export const ACCION_REVISAR = "Revisar contenido";
 export const ACCION_NOVEDAD = "Novedad en el contenido";
+/** Revisar no habilita Generar nota crédito: son permisos independientes. */
+export const rolPuedeRevisarContenido = (role: string | null | undefined) =>
+  ["admin", "finanzas", "personal_shopper", "calidad"].includes(role ?? "");
 
 export type Resultado = "ok" | "defecto" | "no_llego";
 export const RESULTADOS: { key: Resultado; label: string }[] = [

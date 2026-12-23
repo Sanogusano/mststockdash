@@ -22,8 +22,8 @@ import { GestionarCambio } from "./GestionarCambio";
 import { RevisarContenidoSheet } from "./RevisarContenido";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { rolPuedeNotaCredito } from "@/lib/nota-credito-reverso";
-import { ACCION_NOVEDAD, ACCION_REVISAR, esMiCaso, nombreAsignado } from "@/lib/recibir-paquetes";
+import { ACCION_NOVEDAD, ACCION_REVISAR, esMiCaso, nombreAsignado, rolPuedeRevisarContenido } from "@/lib/recibir-paquetes";
+import { RecibirPaqueteCaso } from "./RecibirPaqueteCaso";
 
 const CLASE_CLS: Record<string, string> = {
   Talla: "bg-blue-100 text-blue-800 border-blue-200",
@@ -182,7 +182,8 @@ function DetalleCaso({ caso: c, alRevisar }: { caso: Caso; alRevisar: () => void
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Próxima acción</p>
           <p className={cn("text-base font-semibold", c.proxima_accion === ACCION_NOVEDAD ? "text-red-600" : "text-foreground")}>{c.proxima_accion || "—"}</p>
         </div>
-        {c.proxima_accion === ACCION_REVISAR && rolPuedeNotaCredito(role) && (
+        <RecibirPaqueteCaso caso={c} />
+        {c.proxima_accion === ACCION_REVISAR && rolPuedeRevisarContenido(role) && (
           <Button type="button" className="w-full" onClick={alRevisar}>Revisar contenido</Button>
         )}
         <GenerarNotaCredito caso={c} />

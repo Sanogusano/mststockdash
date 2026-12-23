@@ -21,10 +21,27 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it("limita la gestión a los tres roles indicados", async () => {
-  for (const role of ["admin", "finanzas", "personal_shopper"]) expect(rolPuedeGestionarCambio(role)).toBe(true);
+it("limita la gestión a los cuatro roles indicados", async () => {
+  for (const role of ["admin", "finanzas", "personal_shopper", "calidad"]) expect(rolPuedeGestionarCambio(role)).toBe(true);
   for (const role of ["gerencia", "operaciones", undefined]) expect(rolPuedeGestionarCambio(role)).toBe(false);
   mocks.role = "operaciones"; pintar(); expect(screen.queryByText("Gestionar cambio")).toBeNull(); expect(mocks.invoke).not.toHaveBeenCalled();
+});
+it("Calidad ve pedido completo, pedido parcial, saldo y reenvío de WhatsApp", async () => {
+  mocks.role = "calidad";
+  pintar();
+  expect(await screen.findByRole("button", { name: "Crear pedido de cambio" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Dar saldo a favor" })).toBeInTheDocument();
+  cleanup();
+
+  mocks.invoke.mockResolvedValue({ data: { ...preparar, puede_crear_draft: false, puede_crear_parcial: true, prendas_disponibles: 1 }, error: null });
+  pintar();
+  expect(await screen.findByRole("button", { name: "Crear pedido con lo disponible" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Dar saldo a favor" })).toBeInTheDocument();
+  cleanup();
+
+  mocks.invoke.mockResolvedValue({ data: { ...preparar, gestiones: [{ tipo: "saldo", valor: 100000, whatsapp: { estado: "enviado", a: "+57 300 000 0000", error: null } }] }, error: null });
+  pintar();
+  expect(await screen.findByRole("button", { name: "Reenviar WhatsApp" })).toBeInTheDocument();
 });
 it("abrir solo prepara, sin crear, y presenta stock, pago y avisos", async () => {
   pintar(); await screen.findByText("Camisa nueva");

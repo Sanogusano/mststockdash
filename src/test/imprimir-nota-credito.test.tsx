@@ -93,8 +93,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("permite imprimir a los cinco roles solicitados y no a otros", () => {
-  for (const rol of ["admin", "finanzas", "personal_shopper", "operaciones", "gerencia"]) {
+it("permite imprimir a los seis roles solicitados y no a otros", () => {
+  for (const rol of ["admin", "finanzas", "personal_shopper", "operaciones", "gerencia", "calidad"]) {
     expect(rolPuedeImprimirNotaCredito(rol)).toBe(true);
   }
   expect(rolPuedeImprimirNotaCredito("tienda")).toBe(false);
@@ -113,6 +113,18 @@ it("muestra el botón en la fila y el detalle solo si hay nota, junto al campo p
   fireEvent.click(screen.getByText("Yenis Padilla"));
   const panel = await screen.findByRole("dialog");
   expect(within(panel).getByRole("button", { name: /^Imprimir nota crédito$/ })).toBeInTheDocument();
+});
+
+it("Calidad ve la impresión en la fila, el detalle y el campo por número", async () => {
+  mocks.role = "calidad";
+  pintar();
+  const fila = (await screen.findByText("Yenis Padilla")).closest("li")!;
+  expect(within(fila).getByRole("button", { name: "Imprimir nota crédito" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Imprimir nota por número")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Yenis Padilla"));
+  const panel = await screen.findByRole("dialog");
+  await within(panel).findByRole("heading", { name: "Yenis Padilla" });
+  expect(within(panel).getByRole("button", { name: "Imprimir nota crédito" })).toBeInTheDocument();
 });
 
 it("oculta las tres entradas a un rol no autorizado", async () => {

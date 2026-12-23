@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-export const ROLES_IMPRIMIR_NOTA_CREDITO = ["admin", "finanzas", "personal_shopper", "operaciones", "gerencia"];
+export const ROLES_IMPRIMIR_NOTA_CREDITO = ["admin", "finanzas", "personal_shopper", "operaciones", "gerencia", "calidad"];
 
 export const rolPuedeImprimirNotaCredito = (role: string | null | undefined) =>
   ROLES_IMPRIMIR_NOTA_CREDITO.includes(role ?? "");

@@ -22,7 +22,7 @@ vi.mock("@/integrations/supabase/client", () => {
   };
   return { supabase: { rpc: mocks.rpc, functions: { invoke: mocks.invoke }, from: consulta } };
 });
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co" } }, loading: false }) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: { user: { id: "u1", email: "ana@monastery.co", app_metadata: { role: mocks.role } } }, loading: false }) }));
 vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role, isAdmin: mocks.role === "admin", loading: false }) }));
 vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => null }));
 vi.mock("@/components/ui/sidebar", () => ({ SidebarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, SidebarTrigger: () => null }));
@@ -440,9 +440,9 @@ it("Mis paquetes lista los del usuario con ticket, cliente, hora y estado, y abr
 describe("pestaña Casos", () => {
   const base = { bandeja: "por_atender", clase: "Talla", dias_abierto: 3, linea_tiempo: [{ paso: "Contenido revisado", hecho: false, dato: null, fecha: null }], prendas: [] };
   const casos = [
-    { ...base, ticket_id: "t1", ticket: "#R1", cliente_nombre: "Ana Gómez", proxima_accion: "Revisar contenido", asignado_email: "Ana@monastery.co" },
+    { ...base, ticket_id: "t1", ticket: "#R1", cliente_nombre: "Ana Gómez", proxima_accion: "Revisar contenido", asignado_email: "Ana@monastery.co", nc_ns_numero: "CM100" },
     { ...base, ticket_id: "t2", ticket: "#R2", cliente_nombre: "Luis Mora", proxima_accion: "Novedad en el contenido", asignado_email: "otro@monastery.co" },
-    { ...base, ticket_id: "t3", ticket: "#R3", cliente_nombre: "Sara Ruiz", proxima_accion: "Generar nota crédito", asignado_email: null },
+    { ...base, ticket_id: "t3", ticket: "#R3", cliente_nombre: "Sara Ruiz", proxima_accion: "Esperando paquete", asignado_email: null },
   ];
   const pintarCasos = (ruta = "/ecommerce/cambios-garantias") => {
     respuestas.casos_cambios_garantias = casos;
@@ -470,6 +470,32 @@ describe("pestaña Casos", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Revisar contenido" }));
     expect(await screen.findByRole("dialog", { name: "Revisar contenido" })).toBeInTheDocument();
     expect(llamadas("reverso_resumen_ticket")).toEqual([{ p_ticket_id: "t1" }]);
+  });
+
+  it("Calidad ve Revisar contenido, Gestionar cambio e Imprimir nota crédito, pero no Generar nota crédito", async () => {
+    mocks.role = "calidad";
+    mocks.invoke.mockResolvedValue({ data: { ok: true, prendas: [], gestiones: [] }, error: null });
+    pintarCasos("/ecommerce/cambios-garantias?caso=t1");
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByRole("heading", { name: "Ana Gómez" });
+    expect(within(panel).getByRole("button", { name: "Revisar contenido" })).toBeInTheDocument();
+    expect(within(panel).getByRole("region", { name: "Gestionar cambio" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Imprimir nota crédito" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Generar nota crédito" })).not.toBeInTheDocument();
+  });
+
+  it("Calidad recibe desde el detalle un caso que espera paquete con la guía opcional", async () => {
+    mocks.role = "calidad";
+    mocks.invoke.mockResolvedValue({ data: { ok: true, prendas: [], gestiones: [] }, error: null });
+    pintarCasos("/ecommerce/cambios-garantias?caso=t3");
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByRole("heading", { name: "Sara Ruiz" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Recibir paquete" }));
+    const recepcion = within(await screen.findByRole("dialog", { name: "Recibir paquete" }));
+    fireEvent.change(recepcion.getByLabelText("Guía con la que llegó (opcional)"), { target: { value: "COORD3" } });
+    fireEvent.click(recepcion.getByRole("button", { name: "Recibir paquete" }));
+    expect(await screen.findByText(MENSAJE_RECIBIDO)).toBeInTheDocument();
+    expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "#R3", p_guia_real: "COORD3" }]);
   });
 
   it("el botón Revisar contenido no sale en otras próximas acciones", async () => {

@@ -18,7 +18,7 @@ export type PreparacionCambio = {
   total_a_pagar?: number; saldo?: { url?: string };
   whatsapp?: WhatsappCambio | null; mensaje_cliente?: string;
 };
-export const rolPuedeGestionarCambio = (role?: string) => ["admin", "finanzas", "personal_shopper"].includes(role ?? "");
+export const rolPuedeGestionarCambio = (role?: string) => ["admin", "finanzas", "personal_shopper", "calidad"].includes(role ?? "");
 export const descuentoValido = (valor: string, diferencia: number) => valor.trim() !== "" && Number.isFinite(Number(valor)) && Number(valor) >= 0 && Number(valor) <= Math.max(0, diferencia);
 export const excedenteCambio = (diferencia: number, opcion: OpcionCambio, descuento: number) => opcion === "igualar" ? 0 : Math.max(0, diferencia - (opcion === "descuento" ? descuento : 0));
 /** "Pedido #D… por $X. Cubierto con la nota crédito: $Y. El cliente paga: $Z"; null si la respuesta no trae el total del pedido. */

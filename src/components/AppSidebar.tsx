@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { MessagesSquare, Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
 import { ROL_CRM_TIENDA, RUTA_CRM, menuTienda } from "@/lib/crm-tiendas";
 import { MODULOS_RESUMEN } from "@/lib/rol-producto";
+import { RUTA_CALIDAD } from "@/lib/rol-calidad";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { canViewVentasVivo } from "@/lib/bf-live";
@@ -176,8 +177,10 @@ export function AppSidebar() {
   const { signOut, session } = useAuth();
   const { data: permissions } = useUserPermissions();
   const canDesempenoCategoria = useHasPermission({ module: "producto.desempeno_categoria", action: "view" });
+  const soloCalidad = role === "calidad";
 
   const can = (module: string, action: string) => {
+    if (soloCalidad) return false;
     if (isAdmin) return true;
     if (module.startsWith("role:")) return !!role && module.slice(5).split(",").includes(role);
     return (permissions ?? []).some(
@@ -185,20 +188,20 @@ export function AppSidebar() {
     );
   };
 
-  const visibleGestion = useMemo(() => gestionComercialItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleLogistica = useMemo(() => logisticaItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleConfig = useMemo(() => configuracionItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleFinanzas = useMemo(() => finanzasItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleProducto = useMemo(() => productoItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleProductoBottom = useMemo(() => productoBottomItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleInventario = useMemo(() => inventarioItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleHerramientas = useMemo(() => herramientasItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
-  const visibleAlertas = useMemo(() => [alertasDistribucionItem].filter((i) => can(i.module, i.action)), [permissions, isAdmin]);
+  const visibleGestion = useMemo(() => gestionComercialItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleLogistica = useMemo(() => logisticaItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleConfig = useMemo(() => configuracionItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleFinanzas = useMemo(() => finanzasItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleProducto = useMemo(() => productoItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleProductoBottom = useMemo(() => productoBottomItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleInventario = useMemo(() => inventarioItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleHerramientas = useMemo(() => herramientasItems.filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
+  const visibleAlertas = useMemo(() => [alertasDistribucionItem].filter((i) => can(i.module, i.action)), [permissions, isAdmin, role]);
   const visibleZoom = useMemo(() => {
     const base = zoomProductoItems.filter((i) => can(i.module, i.action));
-    if (canDesempenoCategoria) base.push(desempenoCategoriaItem);
+    if (!soloCalidad && canDesempenoCategoria) base.push(desempenoCategoriaItem);
     return base;
-  }, [permissions, isAdmin, canDesempenoCategoria]);
+  }, [permissions, isAdmin, role, soloCalidad, canDesempenoCategoria]);
 
   // El rol crm_tienda solo ve su CRM y las pantallas de consulta de su tienda.
   const soloCrm = role === ROL_CRM_TIENDA;
@@ -210,7 +213,9 @@ export function AppSidebar() {
   const isGestionActive = visibleGestion.some((i) => location.pathname === i.url);
   const isConfigActive = visibleConfig.some((i) => location.pathname === i.url);
   const isLogisticaActive = visibleLogistica.some((i) => location.pathname === i.url);
-  const visibleEcommerce = useMemo(() => ecommerceItems.filter((i) => (i.adminOnly ? isAdmin : can(i.module, i.action))), [permissions, isAdmin, role]);
+  const visibleEcommerce = useMemo(() => soloCalidad
+    ? ecommerceItems.filter((i) => i.url === RUTA_CALIDAD)
+    : ecommerceItems.filter((i) => (i.adminOnly ? isAdmin : can(i.module, i.action))), [permissions, isAdmin, role, soloCalidad]);
   const isEcommerceActive = visibleEcommerce.some((i) => location.pathname === i.url);
   const isFinanzasActive = visibleFinanzas.some((i) => location.pathname === i.url);
   const isPresupuestoActive = location.pathname === presupuestoItem.url;
@@ -229,7 +234,7 @@ export function AppSidebar() {
   const [configOpen, setConfigOpen] = useState(isConfigActive);
   const [logisticaOpen, setLogisticaOpen] = useState(isLogisticaActive);
   const [finanzasOpen, setFinanzasOpen] = useState(isFinanzasActive);
-  const [ecommerceOpen, setEcommerceOpen] = useState(isEcommerceActive);
+  const [ecommerceOpen, setEcommerceOpen] = useState(isEcommerceActive || soloCalidad);
   const [presupuestoOpen, setPresupuestoOpen] = useState(isPresupuestoActive);
   const [productoOpen, setProductoOpen] = useState(isProductoActive);
   const [inventarioOpen, setInventarioOpen] = useState(isInventarioActive);
@@ -243,6 +248,10 @@ export function AppSidebar() {
       setHerramientasOpen(true);
     }
   }, [location.pathname, isCatalogoActive]);
+
+  useEffect(() => {
+    if (soloCalidad) setEcommerceOpen(true);
+  }, [soloCalidad]);
 
   const userEmail = session?.user?.email || "";
   const userInitial = userEmail.charAt(0).toUpperCase() || "U";
@@ -307,14 +316,14 @@ export function AppSidebar() {
       <SidebarContent className="px-3 py-4">
         <SidebarGroup>
           <SidebarGroupLabel className="text-[10px] font-semibold tracking-widest uppercase text-sidebar-foreground/40 px-3 mb-2">
-            {soloCrm ? "Tienda" : "Análisis"}
+            {soloCrm ? "Tienda" : soloCalidad ? "Módulo" : "Análisis"}
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {soloCrm ? itemsTienda.map((item) => renderItem(item)) : (<>
               {/* 1 - Resumen Ejecutivo */}
               {MODULOS_RESUMEN.some((m) => can(m, resumenItem.action)) && renderItem(resumenItem)}
-              {canViewVentasVivo(permissions, isAdmin) && renderItem(bfLiveItem)}
+              {!soloCalidad && canViewVentasVivo(permissions, isAdmin) && renderItem(bfLiveItem)}
 
               {/* 2 - Presupuesto (con sub-item Centro de Acciones) */}
               {canPresupuesto && (
