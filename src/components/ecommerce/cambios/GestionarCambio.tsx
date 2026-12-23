@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useUserRole } from "@/hooks/useUserRole";
 import { fmtCOP } from "@/lib/finanzas-format";
-import { descuentoValido, excedenteCambio, invocarGestionCambio, resumenPedido, rolPuedeGestionarCambio, textoConfirmarParcial, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio, type WhatsappCambio } from "@/lib/gestionar-cambio";
+import {
+  aplicadoTallaPara, cambiosTallaDesdeAplicados, descuentoValido, excedenteCambio, invocarGestionCambio,
+  resumenPedido, rolPuedeGestionarCambio, origenTallaAplicado, tallaCambioAplicado, textoConfirmarParcial, tipoGestion,
+  type ArticuloCambio, type CambioTalla, type CambioTallaSugerido, type OpcionCambio, type PreparacionCambio, type WhatsappCambio,
+} from "@/lib/gestionar-cambio";
 import { errMsg } from "./useParamsUrl";
 
 export function GestionarCambio({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
@@ -22,13 +27,23 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
   const [descuento, setDescuento] = useState("");
   const [resultado, setResultado] = useState<PreparacionCambio | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
+  const [cambiosTalla, setCambiosTalla] = useState<CambioTalla[]>([]);
+  const [seleccionesTalla, setSeleccionesTalla] = useState<Record<string, string>>({});
   const q = useQuery({ queryKey: ["gestionar-cambio", ticketId], staleTime: 0, refetchOnWindowFocus: false, retry: false,
     queryFn: async () => {
-      const respuesta = await invocarGestionCambio({ modo: "preparar", ticket_id: ticketId });
+      const respuesta = await invocarGestionCambio({ modo: "preparar", ticket_id: ticketId,
+        ...(cambiosTalla.length ? { cambios_talla: cambiosTalla } : {}) });
       if (respuesta.ok === false) toast.error(respuesta.error || respuesta.errores?.join(" · ") || respuesta.mensaje || "No se pudo preparar el cambio");
       return respuesta;
     } });
   const p = q.data;
+  const sugeridosTalla = p?.cambios_talla_sugeridos ?? [];
+  const aplicadosTalla = p?.cambios_talla_aplicados ?? [];
+  const cambiosTallaActivos = cambiosTalla.length ? cambiosTalla : cambiosTallaDesdeAplicados(aplicadosTalla);
+  useEffect(() => {
+    const aplicados = cambiosTallaDesdeAplicados(q.data?.cambios_talla_aplicados);
+    if (aplicados.length) setCambiosTalla(aplicados);
+  }, [q.data?.cambios_talla_aplicados]);
   const diferencia = Number(p?.diferencia ?? 0);
   const valido = opcion !== "descuento" || descuentoValido(descuento, diferencia);
   const importeDescuento = opcion === "descuento" ? Number(descuento) : 0;
@@ -36,11 +51,24 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
   const gestiones = p?.gestiones ?? [];
   const hayDraft = gestiones.some((g) => tipoGestion(g) === "draft") || !!resultado?.draft;
   const haySaldo = gestiones.some((g) => tipoGestion(g) === "saldo") || !!resultado?.saldo;
+  const validacionTalla = useMutation({
+    mutationFn: (cambios: CambioTalla[]) => invocarGestionCambio({ modo: "preparar", ticket_id: ticketId, cambios_talla: cambios }),
+    onSuccess: (r, cambios) => {
+      if (r.ok === false) {
+        toast.error(r.error || r.errores?.join(" · ") || r.mensaje || "No se pudo validar la talla");
+        return;
+      }
+      setCambiosTalla(cambios);
+      qc.setQueryData(["gestionar-cambio", ticketId], r);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const payloadTalla = cambiosTallaActivos.length ? { cambios_talla: cambiosTallaActivos } : {};
   const accion = useMutation({
     mutationFn: () => invocarGestionCambio(dialogo === "saldo"
       ? { modo: "saldo_favor", ticket_id: ticketId }
-      : dialogo === "parcial" ? { modo: "crear_draft", ticket_id: ticketId, parcial: true }
-      : { modo: "crear_draft", ticket_id: ticketId, opcion, descuento_valor: importeDescuento }),
+      : dialogo === "parcial" ? { modo: "crear_draft", ticket_id: ticketId, parcial: true, ...payloadTalla }
+      : { modo: "crear_draft", ticket_id: ticketId, opcion, descuento_valor: importeDescuento, ...payloadTalla }),
     onSuccess: (r) => {
       if (r.ok !== true) {
         const mensaje = r.error || r.errores?.join(" · ") || r.mensaje || "No se pudo gestionar el cambio";
@@ -66,9 +94,30 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
     setFallo(null); setOpcion("cliente_paga"); setDescuento("");
     setPaso(tipo === "draft" && p?.requiere_opcion ? "opcion" : "confirmar"); setDialogo(tipo);
   };
+  const seleccionTalla = (sugerido: CambioTallaSugerido) => {
+    const sku = sugerido.devuelta.sku ?? "";
+    return seleccionesTalla[sku] ?? sugerido.sugerida ?? "";
+  };
+  const validarTalla = (sugerido: CambioTallaSugerido) => {
+    const skuDevuelta = sugerido.devuelta.sku;
+    const skuNuevo = seleccionTalla(sugerido);
+    if (!skuDevuelta || !skuNuevo) return;
+    validacionTalla.mutate([
+      ...cambiosTallaActivos.filter((c) => c.sku_devuelta !== skuDevuelta),
+      { sku_devuelta: skuDevuelta, sku_nuevo: skuNuevo },
+    ]);
+  };
+  const cambiarTalla = (skuDevuelta: string) => {
+    setSeleccionesTalla((prev) => {
+      const next = { ...prev };
+      delete next[skuDevuelta];
+      return next;
+    });
+    validacionTalla.mutate(cambiosTallaActivos.filter((c) => c.sku_devuelta !== skuDevuelta));
+  };
   const nombreCliente = typeof p?.cliente === "string" ? p.cliente : p?.cliente?.nombre || cliente || "el cliente";
   const pago = p?.pago_original;
-  const puedeAccion = p?.ok === true && !q.isFetching && !accion.isPending;
+  const puedeAccion = p?.ok === true && !q.isFetching && !accion.isPending && !validacionTalla.isPending;
   const pagoDraft = Number(resultado?.total_a_pagar ?? resultado?.draft?.total_a_pagar ?? 0);
   const resumen = resumenPedido(resultado, fmtCOP);
   const saldoPendiente = Number(resultado?.saldo_pendiente ?? 0);
@@ -80,13 +129,30 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
       {q.error && <div role="alert" className="text-sm text-red-700">{errMsg(q.error)} <Button variant="outline" size="sm" onClick={() => void q.refetch()}>Reintentar</Button></div>}
       {p && <>
         {p.ok !== true && <p role="alert" className="text-sm text-red-700">{p.error || p.mensaje || "No se pudo preparar el cambio"}</p>}
-        <div className="space-y-2">{(p.prendas ?? []).map((prenda, i) => (
-          <div key={i} className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-[1fr_auto_1fr]">
-            <Articulo articulo={prenda.devuelta} etiqueta="Devuelta" />
-            <span aria-hidden className="text-muted-foreground">→</span>
-            <Articulo articulo={prenda.nueva} etiqueta="Nueva" />
-          </div>
-        ))}</div>
+        {sugeridosTalla.filter((s) => !aplicadoTallaPara(s.devuelta.sku, aplicadosTalla)).map((sugerido, i) => (
+          <TarjetaCambioTalla key={sugerido.devuelta.sku ?? i} sugerido={sugerido}
+            seleccion={seleccionTalla(sugerido)} validando={validacionTalla.isPending}
+            onSeleccion={(skuNuevo) => {
+              const skuDevuelta = sugerido.devuelta.sku;
+              if (skuDevuelta) setSeleccionesTalla((prev) => ({ ...prev, [skuDevuelta]: skuNuevo }));
+            }}
+            onValidar={() => validarTalla(sugerido)} />
+        ))}
+        <div className="space-y-2">{(p.prendas ?? []).map((prenda, i) => {
+          const aplicado = aplicadoTallaPara(prenda.devuelta?.sku, aplicadosTalla);
+          return <div key={prenda.devuelta?.sku ?? i} className="space-y-2">
+            {aplicado && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm">
+              <span className="font-medium text-green-700">Talla validada: {tallaCambioAplicado(aplicado)} ({origenTallaAplicado(aplicado)})</span>
+              <Button type="button" variant="link" size="sm" className="h-auto p-0 text-green-800" disabled={validacionTalla.isPending}
+                onClick={() => cambiarTalla(aplicado.sku_devuelta)}>Cambiar</Button>
+            </div>}
+            <div className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-[1fr_auto_1fr]">
+              <Articulo articulo={prenda.devuelta} etiqueta="Devuelta" />
+              <span aria-hidden className="text-muted-foreground">→</span>
+              <Articulo articulo={prenda.nueva} etiqueta="Nueva" />
+            </div>
+          </div>;
+        })}</div>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
           {[ ["Crédito del cliente", p.credito], ["Total de lo nuevo", p.total_nuevo], ["Diferencia", p.diferencia] ].map(([label, value]) => (
             <div key={String(label)} className="rounded-md bg-muted/40 p-2"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{value != null ? fmtCOP(Number(value)) : "—"}</dd></div>
@@ -161,6 +227,41 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
       </Dialog>
     </section>
   );
+}
+
+function TarjetaCambioTalla({ sugerido: s, seleccion, validando, onSeleccion, onValidar }: {
+  sugerido: CambioTallaSugerido;
+  seleccion: string;
+  validando: boolean;
+  onSeleccion: (sku: string) => void;
+  onValidar: () => void;
+}) {
+  const devuelta = s.devuelta;
+  const nombre = devuelta.nombre || "Prenda devuelta";
+  const opcionSeleccionada = s.opciones.find((o) => o.sku === seleccion);
+  const id = `nueva-talla-${devuelta.sku ?? "prenda"}`;
+  return <div className="space-y-3 rounded-md border p-3 text-sm">
+    <div className="space-y-1">
+      <h4 className="font-semibold">El cliente indicó cambio de talla</h4>
+      <p className="font-medium">{nombre}</p>
+      {devuelta.motivo && <p className="text-muted-foreground">Motivo: {devuelta.motivo}</p>}
+      {devuelta.comentario_cliente && <p className="break-words text-muted-foreground">“{devuelta.comentario_cliente}”</p>}
+    </div>
+    <div className="space-y-1.5">
+      <label htmlFor={id}>Nueva talla</label>
+      <Select value={seleccion} onValueChange={onSeleccion} disabled={validando}>
+        <SelectTrigger id={id} aria-label={`Nueva talla para ${nombre}`}><SelectValue placeholder="Selecciona una talla" /></SelectTrigger>
+        <SelectContent>{s.opciones.map((o) => {
+          const agotada = Number(o.disponible) <= 0;
+          return <SelectItem key={o.sku} value={o.sku} disabled={agotada}>
+            {o.talla} · {agotada ? "agotada" : `${o.disponible} disp.`}
+          </SelectItem>;
+        })}</SelectContent>
+      </Select>
+    </div>
+    <Button type="button" size="sm" disabled={validando || !opcionSeleccionada || Number(opcionSeleccionada.disponible) <= 0}
+      onClick={onValidar}>{validando ? "Validando…" : "Validar talla"}</Button>
+  </div>;
 }
 
 function Articulo({ articulo: a, etiqueta }: { articulo?: ArticuloCambio; etiqueta: string }) {

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Integrar tallas sugeridas en Gestionar cambio: selección y validación por prenda, conservación en preparar/crear_draft completo y parcial, etiqueta aplicada y Cambiar; saldo y demás flujos intactos. Cinco pruebas nuevas y recorridos escritorio/móvil con respuestas simuladas. Se corrigió además la lectura de sincronización de Reversso al registro más reciente por el rechazo de agregados en PostgREST.
+
 - [x] Agregar estado de sincronización con Reversso en Cambios y Garantías: texto junto al título, aviso amarillo sobre la bandeja tras 2 horas y actualización cada 5 minutos; ambos estados verificados en escritorio y móvil con respuestas simuladas, sin alterar el resto del módulo.
 
 - [x] Limitar el rol Calidad a Cambios y Garantías y habilitar recepción, revisión, gestión de cambio e impresión; pruebas de menú, redirección y botones, y revisión escritorio/móvil con respuestas simuladas. Generar nota crédito permanece oculto para Calidad.

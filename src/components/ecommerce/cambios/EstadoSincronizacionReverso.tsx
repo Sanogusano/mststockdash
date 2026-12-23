@@ -15,10 +15,12 @@ function useSincronizacionReverso() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("reverso_tickets")
-        .select("max:sincronizado_en.max()");
+        .select("sincronizado_en")
+        .order("sincronizado_en", { ascending: false })
+        .limit(1)
+        .maybeSingle();
       if (error) throw error;
-      const fila = data?.[0] as unknown as { max?: unknown } | undefined;
-      return typeof fila?.max === "string" ? fila.max : null;
+      return data?.sincronizado_en ?? null;
     },
     refetchInterval: REFRESCO_SINCRONIZACION_REVERSO_MS,
     staleTime: REFRESCO_SINCRONIZACION_REVERSO_MS,

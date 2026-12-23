@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), select: vi.fn() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), select: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 
 import { EstadoSincronizacionReverso } from "@/components/ecommerce/cambios/EstadoSincronizacionReverso";
@@ -32,7 +32,10 @@ async function vaciarPromesas() {
 beforeEach(() => {
   sincronizadoEn = null;
   mocks.from.mockReset().mockReturnValue({ select: mocks.select });
-  mocks.select.mockReset().mockImplementation(async () => ({ data: [{ max: sincronizadoEn }], error: null }));
+  mocks.select.mockReset().mockReturnValue({ order: mocks.order });
+  mocks.order.mockReset().mockReturnValue({ limit: mocks.limit });
+  mocks.limit.mockReset().mockReturnValue({ maybeSingle: mocks.maybeSingle });
+  mocks.maybeSingle.mockReset().mockImplementation(async () => ({ data: sincronizadoEn ? { sincronizado_en: sincronizadoEn } : null, error: null }));
 });
 
 afterEach(() => {
@@ -54,13 +57,15 @@ describe("estado de sincronización", () => {
   });
 });
 
-it("consulta el máximo y muestra solo el texto gris cuando está actualizado", async () => {
+it("consulta el registro más reciente y muestra solo el texto gris cuando está actualizado", async () => {
   sincronizadoEn = new Date(Date.now() - 9 * 60_000).toISOString();
   pintar();
   expect(await screen.findByText("Reversso actualizado: hace 9 min")).toHaveClass("text-muted-foreground");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(mocks.from).toHaveBeenCalledWith("reverso_tickets");
-  expect(mocks.select).toHaveBeenCalledWith("max:sincronizado_en.max()");
+  expect(mocks.select).toHaveBeenCalledWith("sincronizado_en");
+  expect(mocks.order).toHaveBeenCalledWith("sincronizado_en", { ascending: false });
+  expect(mocks.limit).toHaveBeenCalledWith(1);
 });
 
 it("muestra el banner amarillo completo cuando supera dos horas", async () => {
