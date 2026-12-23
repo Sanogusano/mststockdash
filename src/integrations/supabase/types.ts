@@ -4887,6 +4887,120 @@ export type Database = {
         }
         Relationships: []
       }
+      reverso_entrega_items: {
+        Row: {
+          cantidad: number
+          comentario: string | null
+          entrega_id: number
+          estado_calidad: string | null
+          id: number
+          nc_numero: string | null
+          nombre: string | null
+          producto_id: string
+          recibido: boolean | null
+          revisado_en: string | null
+          sku: string | null
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad?: number
+          comentario?: string | null
+          entrega_id: number
+          estado_calidad?: string | null
+          id?: never
+          nc_numero?: string | null
+          nombre?: string | null
+          producto_id: string
+          recibido?: boolean | null
+          revisado_en?: string | null
+          sku?: string | null
+          ticket_id: string
+        }
+        Update: {
+          cantidad?: number
+          comentario?: string | null
+          entrega_id?: number
+          estado_calidad?: string | null
+          id?: never
+          nc_numero?: string | null
+          nombre?: string | null
+          producto_id?: string
+          recibido?: boolean | null
+          revisado_en?: string | null
+          sku?: string | null
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reverso_entrega_items_entrega_id_fkey"
+            columns: ["entrega_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_entregas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reverso_entrega_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: true
+            referencedRelation: "reverso_ticket_productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reverso_entrega_items_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "reverso_tickets"
+            referencedColumns: ["ticket_id"]
+          },
+        ]
+      }
+      reverso_entregas: {
+        Row: {
+          bodega_nombre: string
+          bodega_ns_id: string
+          consecutivo: number
+          creado_en: string
+          creado_por: string | null
+          creado_por_email: string | null
+          estado: string
+          id: number
+          notas: string | null
+          recibido_en: string | null
+          recibido_por: string | null
+          recibido_por_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bodega_nombre: string
+          bodega_ns_id: string
+          consecutivo?: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          estado?: string
+          id?: never
+          notas?: string | null
+          recibido_en?: string | null
+          recibido_por?: string | null
+          recibido_por_email?: string | null
+        }
+        Update: {
+          bodega_nombre?: string
+          bodega_ns_id?: string
+          consecutivo?: number
+          creado_en?: string
+          creado_por?: string | null
+          creado_por_email?: string | null
+          estado?: string
+          id?: never
+          notas?: string | null
+          recibido_en?: string | null
+          recibido_por?: string | null
+          recibido_por_email?: string | null
+        }
+        Relationships: []
+      }
       reverso_gestiones: {
         Row: {
           creado_en: string
@@ -5059,6 +5173,7 @@ export type Database = {
           escaneado_por: string | null
           escaneado_por_email: string | null
           estado: string
+          guia_real: string | null
           notas: string | null
           revisado_en: string | null
           ticket_id: string
@@ -5072,6 +5187,7 @@ export type Database = {
           escaneado_por?: string | null
           escaneado_por_email?: string | null
           estado?: string
+          guia_real?: string | null
           notas?: string | null
           revisado_en?: string | null
           ticket_id: string
@@ -5084,6 +5200,7 @@ export type Database = {
           escaneado_por?: string | null
           escaneado_por_email?: string | null
           estado?: string
+          guia_real?: string | null
           notas?: string | null
           revisado_en?: string | null
           ticket_id?: string
@@ -7784,6 +7901,7 @@ export type Database = {
           und_recibidas: number
         }[]
       }
+      _calidad_activa: { Args: Record<PropertyKey, never>; Returns: boolean }
       _col_date_boundary: {
         Args: { dias: number; p_referencia?: string }
         Returns: string
@@ -7845,6 +7963,7 @@ export type Database = {
       }
       _mayorista_tramo: { Args: { p_dias: number }; Returns: string }
       _reverso_destinatario: { Args: { p_user: string }; Returns: string }
+      _reverso_es_garantia: { Args: { p_ticket_id: string }; Returns: boolean }
       _vendedor_clave: {
         Args: { p_ns: string; p_user: string }
         Returns: string
@@ -7976,6 +8095,7 @@ export type Database = {
       }
       bf_live: { Args: { p_fin?: string; p_inicio?: string }; Returns: Json }
       bulk_update_payment_tokens: { Args: { records: Json }; Returns: number }
+      buscar_tickets_recepcion: { Args: { p_texto: string }; Returns: Json }
       calcular_comisiones_periodo: {
         Args: { p_anio: number; p_mes: number; p_reglas?: Json; p_rol?: string }
         Returns: {
@@ -8213,6 +8333,10 @@ export type Database = {
           ultima_venta: string
         }[]
       }
+      crear_entrega: {
+        Args: { p_notas?: string; p_productos: string[] }
+        Returns: Json
+      }
       crear_ubicacion_completa: {
         Args: {
           p_capacidad?: number
@@ -8397,6 +8521,8 @@ export type Database = {
         }[]
       }
       encadenar_shopify_inventario: { Args: { p: Json }; Returns: number }
+      entrega_detalle: { Args: { p_entrega_id: number }; Returns: Json }
+      entregas_pendientes: { Args: Record<PropertyKey, never>; Returns: Json }
       equipo_tienda: {
         Args: { p_clave: string; p_fecha?: string }
         Returns: {
@@ -8828,11 +8954,21 @@ export type Database = {
           venta: number
         }[]
       }
+      listar_entregas: { Args: { p_estado?: string }; Returns: Json }
       listar_personal_shoppers: {
         Args: Record<PropertyKey, never>
         Returns: {
           email: string
           nombre: string
+          user_id: string
+        }[]
+      }
+      listar_responsables_cambios: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          nombre: string
+          rol: string
           user_id: string
         }[]
       }
@@ -9042,8 +9178,17 @@ export type Database = {
         Args: { p_asignar_a: string; p_ticket_id: string }
         Returns: Json
       }
+      recibir_entrega: {
+        Args: { p_entrega_id: number; p_items: Json; p_notas?: string }
+        Returns: Json
+      }
       recibir_paquete: {
-        Args: { p_asignar_a?: string; p_codigo: string; p_forzar?: boolean }
+        Args: {
+          p_asignar_a?: string
+          p_codigo: string
+          p_forzar?: boolean
+          p_guia_real?: string
+        }
         Returns: Json
       }
       refresh_producto_clasificacion: {
@@ -9053,6 +9198,27 @@ export type Database = {
       registrar_trafico: {
         Args: { p_location_id: string; p_registros: Json; p_token: string }
         Returns: number
+      }
+      registro_garantias: {
+        Args: { p_desde?: string; p_hasta?: string }
+        Returns: {
+          cantidad: number
+          causa: string
+          cliente: string
+          codigo: string
+          estado_calidad: string
+          estado_garantia: string
+          fecha_aprobacion: string
+          fecha_recepcion: string
+          fecha_solucion: string
+          nota_credito: string
+          observaciones: string
+          pedido: string
+          pedido_final: string
+          responsable_calidad: string
+          responsable_ps: string
+          sku: string
+        }[]
       }
       reporte_addi_conciliacion: {
         Args: { p_desde: string; p_hasta: string }
