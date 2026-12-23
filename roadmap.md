@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Agregar estado de sincronización con Reversso en Cambios y Garantías: texto junto al título, aviso amarillo sobre la bandeja tras 2 horas y actualización cada 5 minutos; ambos estados verificados en escritorio y móvil con respuestas simuladas, sin alterar el resto del módulo.
+
 - [x] Limitar el rol Calidad a Cambios y Garantías y habilitar recepción, revisión, gestión de cambio e impresión; pruebas de menú, redirección y botones, y revisión escritorio/móvil con respuestas simuladas. Generar nota crédito permanece oculto para Calidad.
 
 - [x] Módulo Cambios y Garantías: recibir sin guía con guía real opcional, aviso de garantía, responsables por rol, pedido parcial, pestañas Entregas a bodega (acta carta imprimible, recepción de lotes) y Registro de garantías (Excel de 16 columnas), rol Calidad creado. Pruebas y revisión escritorio/móvil con respuestas simuladas.

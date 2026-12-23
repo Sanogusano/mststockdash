@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { ACCION_NOVEDAD, ACCION_REVISAR, esMiCaso, nombreAsignado, rolPuedeRevisarContenido } from "@/lib/recibir-paquetes";
 import { RecibirPaqueteCaso } from "./RecibirPaqueteCaso";
+import { EstadoSincronizacionReverso } from "./EstadoSincronizacionReverso";
 
 const CLASE_CLS: Record<string, string> = {
   Talla: "bg-blue-100 text-blue-800 border-blue-200",
@@ -69,6 +70,7 @@ export function CasosTab() {
 
   return (
     <div className="space-y-4 min-w-0">
+      <EstadoSincronizacionReverso variante="banner" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Bandeja" className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1">
           {BANDEJAS.map((b) => (

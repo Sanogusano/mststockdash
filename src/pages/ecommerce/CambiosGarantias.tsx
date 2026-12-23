@@ -7,6 +7,7 @@ import { AnalisisTab } from "@/components/ecommerce/cambios/AnalisisTab";
 import { EntregasTab } from "@/components/ecommerce/cambios/EntregasTab";
 import { RegistroGarantiasTab } from "@/components/ecommerce/cambios/RegistroGarantiasTab";
 import { ImprimirNotaPorNumero } from "@/components/ecommerce/cambios/ImprimirNotaCredito";
+import { EstadoSincronizacionReverso } from "@/components/ecommerce/cambios/EstadoSincronizacionReverso";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
 
 const PESTANAS = [
@@ -30,7 +31,10 @@ export default function CambiosGarantiasPage() {
               <SidebarTrigger />
               <RefreshCw className="h-5 w-5 text-muted-foreground" />
               <div className="min-w-0">
-                <h1 className="text-lg font-semibold text-foreground">Cambios y Garantías</h1>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <h1 className="text-lg font-semibold text-foreground">Cambios y Garantías</h1>
+                  <EstadoSincronizacionReverso variante="texto" />
+                </div>
                 <p className="text-xs text-muted-foreground">Monitor de cambios, tallas y garantías</p>
               </div>
             </div>
