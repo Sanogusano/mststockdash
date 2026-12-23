@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useUserRole } from "@/hooks/useUserRole";
 import { fmtCOP } from "@/lib/finanzas-format";
-import { descuentoValido, excedenteCambio, invocarGestionCambio, rolPuedeGestionarCambio, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio, type WhatsappCambio } from "@/lib/gestionar-cambio";
+import { descuentoValido, excedenteCambio, invocarGestionCambio, resumenPedido, rolPuedeGestionarCambio, textoConfirmarParcial, tipoGestion, type ArticuloCambio, type OpcionCambio, type PreparacionCambio, type WhatsappCambio } from "@/lib/gestionar-cambio";
 import { errMsg } from "./useParamsUrl";
 
 export function GestionarCambio({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
@@ -16,7 +16,7 @@ export function GestionarCambio({ ticketId, cliente }: { ticketId: string; clien
 
 function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: string | null }) {
   const qc = useQueryClient();
-  const [dialogo, setDialogo] = useState<"draft" | "saldo" | null>(null);
+  const [dialogo, setDialogo] = useState<"draft" | "parcial" | "saldo" | null>(null);
   const [paso, setPaso] = useState<"opcion" | "confirmar">("confirmar");
   const [opcion, setOpcion] = useState<OpcionCambio>("cliente_paga");
   const [descuento, setDescuento] = useState("");
@@ -39,6 +39,7 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
   const accion = useMutation({
     mutationFn: () => invocarGestionCambio(dialogo === "saldo"
       ? { modo: "saldo_favor", ticket_id: ticketId }
+      : dialogo === "parcial" ? { modo: "crear_draft", ticket_id: ticketId, parcial: true }
       : { modo: "crear_draft", ticket_id: ticketId, opcion, descuento_valor: importeDescuento }),
     onSuccess: (r) => {
       if (r.ok !== true) {
@@ -61,7 +62,7 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
     onError: (e) => toast.error(errMsg(e)),
     onSettled: () => { void qc.invalidateQueries({ queryKey: ["gestionar-cambio"] }); },
   });
-  const abrir = (tipo: "draft" | "saldo") => {
+  const abrir = (tipo: "draft" | "parcial" | "saldo") => {
     setFallo(null); setOpcion("cliente_paga"); setDescuento("");
     setPaso(tipo === "draft" && p?.requiere_opcion ? "opcion" : "confirmar"); setDialogo(tipo);
   };
@@ -69,6 +70,9 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
   const pago = p?.pago_original;
   const puedeAccion = p?.ok === true && !q.isFetching && !accion.isPending;
   const pagoDraft = Number(resultado?.total_a_pagar ?? resultado?.draft?.total_a_pagar ?? 0);
+  const resumen = resumenPedido(resultado, fmtCOP);
+  const saldoPendiente = Number(resultado?.saldo_pendiente ?? 0);
+  const disponibles = Number(p?.prendas_disponibles ?? 0);
   return (
     <section aria-label="Gestionar cambio" className="min-w-0 space-y-3 rounded-lg border p-4">
       <h3 className="font-semibold">Gestionar cambio</h3>
@@ -103,11 +107,17 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
         })}
         <div className="flex flex-wrap gap-2">
           {!hayDraft && <Button disabled={!puedeAccion || !p.puede_crear_draft} onClick={() => abrir("draft")}>Crear pedido de cambio</Button>}
+          {!hayDraft && !p.puede_crear_draft && p.puede_crear_parcial && <Button variant="secondary" disabled={!puedeAccion} onClick={() => abrir("parcial")}>Crear pedido con lo disponible</Button>}
           {!haySaldo && <Button variant="outline" disabled={!puedeAccion || !p.puede_dar_saldo} onClick={() => abrir("saldo")}>Dar saldo a favor</Button>}
         </div>
       </>}
       {resultado && <div role="status" className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
         <p>{resultado.mensaje || "Cambio gestionado"}</p>
+        {resumen && <p className="font-medium">{resumen}</p>}
+        {saldoPendiente > 0 && !haySaldo && <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-900">
+          <p className="min-w-0 flex-1">Falta dar el saldo a favor de {fmtCOP(saldoPendiente)} por las prendas sin stock</p>
+          <Button type="button" size="sm" variant="outline" className="bg-background text-foreground" disabled={!puedeAccion} onClick={() => abrir("saldo")}>Dar saldo a favor</Button>
+        </div>}
         <EstadoWhatsapp whatsapp={resultado.whatsapp} mensajeCliente={resultado.mensaje_cliente} />
         <div className="flex flex-wrap gap-3">
           {resultado.draft?.url && <Enlace url={resultado.draft.url}>Abrir en Shopify</Enlace>}
@@ -120,9 +130,10 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
       <Dialog open={dialogo !== null} onOpenChange={(open) => { if (!open && !accion.isPending) setDialogo(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{dialogo === "saldo" ? "Confirmar saldo a favor" : paso === "opcion" ? "Elegir opción de cambio" : "Confirmar pedido de cambio"}</DialogTitle>
+            <DialogTitle>{dialogo === "saldo" ? "Confirmar saldo a favor" : dialogo === "parcial" ? "Crear pedido con lo disponible" : paso === "opcion" ? "Elegir opción de cambio" : "Confirmar pedido de cambio"}</DialogTitle>
             <DialogDescription>{dialogo === "saldo"
               ? `Se le darán ${fmtCOP(p?.saldo_sugerido ?? 0)} como crédito en tienda a ${nombreCliente} y Shopify le enviará un correo. ¿Continuar?`
+              : dialogo === "parcial" ? textoConfirmarParcial(disponibles)
               : paso === "opcion" ? `La prenda nueva cuesta ${fmtCOP(diferencia)} más. ¿Qué hacemos?` : `Se creará un pedido de cambio para ${nombreCliente}. No se crea hasta confirmar.`}</DialogDescription>
           </DialogHeader>
           {dialogo === "draft" && <>
@@ -144,7 +155,7 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
             <Button variant="outline" disabled={accion.isPending} onClick={() => setDialogo(null)}>Cancelar</Button>
             {dialogo === "draft" && paso === "confirmar" && p?.requiere_opcion && <Button variant="outline" disabled={accion.isPending} onClick={() => setPaso("opcion")}>Volver</Button>}
             {dialogo === "draft" && paso === "opcion" ? <Button disabled={!valido} onClick={() => setPaso("confirmar")}>Continuar</Button>
-              : <Button disabled={!puedeAccion || (dialogo === "draft" ? !valido || !p?.puede_crear_draft || hayDraft : !p?.puede_dar_saldo || haySaldo)} onClick={() => { setFallo(null); accion.mutate(); }}>{accion.isPending ? "Procesando…" : dialogo === "saldo" ? "Confirmar saldo a favor" : "Confirmar pedido de cambio"}</Button>}
+              : <Button disabled={!puedeAccion || (dialogo === "draft" ? !valido || !p?.puede_crear_draft || hayDraft : dialogo === "parcial" ? !p?.puede_crear_parcial || hayDraft : !p?.puede_dar_saldo || haySaldo)} onClick={() => { setFallo(null); accion.mutate(); }}>{accion.isPending ? "Procesando…" : dialogo === "saldo" ? "Confirmar saldo a favor" : dialogo === "parcial" ? "Crear pedido con lo disponible" : "Confirmar pedido de cambio"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -155,7 +166,8 @@ function ContenidoGestion({ ticketId, cliente }: { ticketId: string; cliente?: s
 function Articulo({ articulo: a, etiqueta }: { articulo?: ArticuloCambio; etiqueta: string }) {
   const stock = a?.disponible ?? a?.stock_guayabal ?? a?.stock;
   const sinStock = etiqueta === "Nueva" && a != null && stock != null && Number(stock) <= 0;
-  return <div className={sinStock ? "min-w-0 text-red-700" : "min-w-0"}><p className="text-xs">{etiqueta}</p><p className="break-words font-medium">{a?.nombre || "Sin prenda"}</p>{a?.sku && <p className="break-all text-xs">SKU: {a.sku}</p>}{a?.pagado != null && <p>Pagado: {fmtCOP(a.pagado)}</p>}{(a?.precio_actual ?? a?.precio) != null && <p>Precio actual: {fmtCOP(a!.precio_actual ?? a!.precio!)}</p>}{a && (etiqueta === "Nueva" || stock != null) && <p>Stock en Guayabal: {stock ?? "Sin información"}{sinStock && " · Sin stock"}</p>}</div>;
+  return <div className={sinStock ? "min-w-0 text-red-700" : "min-w-0"}><p className="text-xs">{etiqueta}</p><p className="break-words font-medium">{a?.nombre || "Sin prenda"}</p>{a?.sku && <p className="break-all text-xs">SKU: {a.sku}</p>}{a?.pagado != null && <p>Pagado: {fmtCOP(a.pagado)}</p>}{(a?.precio_actual ?? a?.precio) != null && <p>Precio actual: {fmtCOP(a!.precio_actual ?? a!.precio!)}</p>}{a && (etiqueta === "Nueva" || stock != null) && <p>Stock en Guayabal: {stock ?? "Sin información"}{sinStock && " · Sin stock"}</p>}
+    {sinStock && !!a?.origenes?.length && <div className="mt-1 text-foreground"><p className="text-xs font-medium">Disponible en:</p><ul className="text-xs">{a.origenes.map((o, i) => <li key={i}>{[o.bodega || "Sin nombre", o.ciudad].filter(Boolean).join(" · ")}: {o.disponible ?? 0}</li>)}</ul></div>}</div>;
 }
 function EstadoWhatsapp({ whatsapp, mensajeCliente }: { whatsapp?: WhatsappCambio | null; mensajeCliente?: string }) {
   if (!whatsapp) return null;

@@ -8,7 +8,7 @@ vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: mocks.role }
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: mocks.invoke } } }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 import { GestionarCambio } from "@/components/ecommerce/cambios/GestionarCambio";
-import { descuentoValido, excedenteCambio, rolPuedeGestionarCambio } from "@/lib/gestionar-cambio";
+import { descuentoValido, excedenteCambio, resumenPedido, rolPuedeGestionarCambio, textoConfirmarParcial } from "@/lib/gestionar-cambio";
 
 const preparar = { ok: true, cliente: "Ana", credito: 100000, total_nuevo: 150000, diferencia: 50000, saldo_sugerido: 100000,
   requiere_opcion: true, puede_crear_draft: true, puede_dar_saldo: true,
@@ -125,4 +125,36 @@ it("todo saldo permite reenviar WhatsApp, bloquea el botón y refresca preparar"
   await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("WhatsApp reenviado a Ana"));
   await waitFor(() => expect(mocks.invoke.mock.calls.filter(([, a]) => a.body.modo === "preparar")).toHaveLength(2));
   await waitFor(() => expect((screen.getByRole("button", { name: "Reenviar WhatsApp" }) as HTMLButtonElement).disabled).toBe(false));
+});
+it("pedido parcial: orígenes del stock, confirmación con N prendas, parcial:true, resumen y saldo pendiente", async () => {
+  const parcial = { ...preparar, requiere_opcion: false, puede_crear_draft: false, puede_crear_parcial: true, prendas_disponibles: 2, errores: [],
+    prendas: [{ devuelta: { nombre: "Camisa original" }, nueva: { nombre: "Camisa nueva", sku: "B", precio: 150000, disponible: 0,
+      origenes: [{ bodega: "Tienda Oviedo", disponible: 3, grupo: "tienda", ciudad: "Medellín" }, { bodega: "CEDI", disponible: 1, grupo: "bodega", ciudad: null }] } }] };
+  mocks.invoke.mockResolvedValue({ data: parcial, error: null });
+  pintar();
+  expect(await screen.findByText("Disponible en:")).toBeTruthy();
+  expect(screen.getByText("Tienda Oviedo · Medellín: 3")).toBeTruthy(); expect(screen.getByText("CEDI: 1")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Crear pedido de cambio" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Crear pedido con lo disponible" }));
+  const d = within(screen.getByRole("dialog"));
+  expect(d.getByText(textoConfirmarParcial(2))).toBeTruthy();
+  expect(textoConfirmarParcial(2)).toBe("Se creará el pedido con 2 prendas disponibles. Las prendas sin stock se compensan con saldo a favor (botón 'Dar saldo a favor' después)");
+  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  const creado = { ok: true, mensaje: "Pedido parcial creado", draft: { nombre: "#D123", url: "https://example.com/d", invoice_url: "https://example.com/pago", total_pedido: 200000, total_a_pagar: 0 }, credito_usado: 200000, saldo_pendiente: 90000 };
+  mocks.invoke.mockImplementation(async (_n, { body }) => ({ data: body.modo === "preparar" ? parcial : body.modo === "crear_draft" ? creado : { ok: true, mensaje: "Saldo otorgado", saldo: {} }, error: null }));
+  fireEvent.click(d.getByRole("button", { name: "Crear pedido con lo disponible" }));
+  await screen.findByText("Pedido parcial creado");
+  expect(mocks.invoke).toHaveBeenCalledWith("cambio-gestionar", { body: { modo: "crear_draft", ticket_id: "t1", parcial: true } });
+  expect(screen.getByText(/^Pedido #D123 por \$\s?200\.000\. Cubierto con la nota crédito: \$\s?200\.000\. El cliente paga: \$\s?0$/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Copiar enlace de pago" })).toBeNull();
+  expect(screen.getByText(/Falta dar el saldo a favor de \$\s?90\.000 por las prendas sin stock/)).toBeTruthy();
+  const aviso = within(screen.getByText(/Falta dar el saldo a favor/).parentElement!);
+  await waitFor(() => expect((aviso.getByRole("button", { name: "Dar saldo a favor" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(aviso.getByRole("button", { name: "Dar saldo a favor" }));
+  expect(within(screen.getByRole("dialog")).getByText(/Shopify le enviará un correo/)).toBeTruthy();
+});
+it("el resumen del pedido solo aparece cuando la respuesta trae el total", () => {
+  const fmt = (n: number) => `$${n}`;
+  expect(resumenPedido({ ok: true, draft: { nombre: "#D9", total_pedido: 100, total_a_pagar: 30 }, credito_usado: 70 }, fmt)).toBe("Pedido #D9 por $100. Cubierto con la nota crédito: $70. El cliente paga: $30");
+  expect(resumenPedido({ ok: true, draft: { url: "x" } }, fmt)).toBeNull();
 });

@@ -35,7 +35,7 @@ vi.mock("barcode-detector/ponyfill", () => ({
 }));
 import RecibirPaquetesPage from "@/pages/ecommerce/RecibirPaquetes";
 import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";
-import { textoDiagnostico, comentarioObligatorio, cuerpoRevision, difiereDelCliente, marcasIniciales, nombreAsignado, puedeGuardarRevision } from "@/lib/recibir-paquetes";
+import { agruparResponsables, parametrosRecibir, AVISO_GARANTIA, TEXTO_BUSCAR_SIN_GUIA, textoDiagnostico, comentarioObligatorio, cuerpoRevision, difiereDelCliente, marcasIniciales, nombreAsignado, puedeGuardarRevision } from "@/lib/recibir-paquetes";
 
 const prendas = [
   { producto_id: "p1", nombre: "SHORT NEGRO M", motivo: "Cambio de talla", grupo: "Talla", comentario: "Me quedó grande", revision: null },
@@ -62,10 +62,15 @@ beforeEach(() => {
     recibir_paquete: recibido,
     reverso_resumen_ticket: caso,
     revisar_contenido: { ok: true, estado: "contenido_ok", caso },
-    listar_personal_shoppers: [
-      { user_id: "ps1", nombre: "Ana Mira", email: "ana.mira@monastery.co" },
-      { user_id: "ps2", nombre: "Luis Mora", email: "luis.mora@monastery.co" },
+    listar_responsables_cambios: [
+      { user_id: "ps1", nombre: "Ana Mira", email: "ana.mira@monastery.co", rol: "personal_shopper" },
+      { user_id: "ps2", nombre: "Luis Mora", email: "luis.mora@monastery.co", rol: "personal_shopper" },
+      { user_id: "ca1", nombre: "Carla Ruiz", email: "carla.ruiz@monastery.co", rol: "calidad" },
     ],
+    buscar_tickets_recepcion: { ok: true, casos: [
+      { ...caso, creado_en: "2026-12-01T15:00:00Z", es_garantia: true, tipo: "Garantía", recepcion: null },
+      { ...caso, ticket_id: "t2", ticket: "#R1401", cliente: "Ana Gómez", creado_en: "2026-11-20T15:00:00Z", es_garantia: false },
+    ] },
     reasignar_recepcion: { ok: true, mensaje: "Caso reasignado a ana.mira@monastery.co" },
   };
   mocks.rpc.mockReset().mockImplementation(async (fn: string) => ({ data: respuestas[fn], error: null }));
@@ -251,7 +256,7 @@ it("admin empieza en Yo y conserva la persona elegida en recepciones seguidas", 
   const selector = await screen.findByRole("combobox", { name: "Asignar a" });
   await waitFor(() => expect(selector).toBeEnabled());
   expect(selector).toHaveTextContent("Yo");
-  expect(mocks.rpc).toHaveBeenCalledWith("listar_personal_shoppers");
+  expect(mocks.rpc).toHaveBeenCalledWith("listar_responsables_cambios");
 
   digitar("700");
   expect(await screen.findByText(mensaje)).toBeInTheDocument();
@@ -279,7 +284,7 @@ it("otros roles no ven Asignar a ni Reasignar ni consultan el listado administra
   expect(await screen.findByRole("button", { name: /#R1400 · Ana Gómez/ })).toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "Asignar a" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Reasignar" })).not.toBeInTheDocument();
-  expect(llamadas("listar_personal_shoppers")).toEqual([]);
+  expect(llamadas("listar_responsables_cambios")).toEqual([]);
 });
 
 it("admin reasigna desde la lista, ve el mensaje devuelto y refresca los paquetes", async () => {
@@ -472,5 +477,71 @@ describe("pestaña Casos", () => {
     const panel = await screen.findByRole("dialog");
     await within(panel).findByText("Contenido revisado");
     expect(within(panel).queryByRole("button", { name: "Revisar contenido" })).not.toBeInTheDocument();
+  });
+});
+
+describe("recibir sin guía", () => {
+  it("el escaneo normal nunca envía p_guia_real y la búsqueda envía la guía real o null", () => {
+    expect(parametrosRecibir({ codigo: "700", esAdmin: false })).toEqual({ p_codigo: "700" });
+    expect(parametrosRecibir({ codigo: "700", esAdmin: true, asignarA: "ps1", forzar: true })).toEqual({ p_codigo: "700", p_forzar: true, p_asignar_a: "ps1" });
+    expect(parametrosRecibir({ codigo: "#R1", esAdmin: false, guiaReal: " G9 " })).toEqual({ p_codigo: "#R1", p_guia_real: "G9" });
+    expect(parametrosRecibir({ codigo: "#R1", esAdmin: false, guiaReal: null })).toEqual({ p_codigo: "#R1", p_guia_real: null });
+  });
+
+  it("agrupa a los responsables por rol, sin grupos vacíos", () => {
+    const lista = [{ user_id: "a", nombre: "A", email: null, rol: "calidad" }, { user_id: "b", nombre: "B", email: null, rol: "personal_shopper" }];
+    expect(agruparResponsables(lista).map((g) => [g.label, g.personas.map((p) => p.user_id)])).toEqual([["Personal shopper", ["b"]], ["Calidad", ["a"]]]);
+    expect(agruparResponsables([lista[1]]).map((g) => g.label)).toEqual(["Personal shopper"]);
+  });
+
+  it("el selector de admin agrupa personal shopper y calidad", async () => {
+    mocks.role = "admin";
+    pintar();
+    const selector = await screen.findByRole("combobox", { name: "Asignar a" });
+    await waitFor(() => expect(selector).toBeEnabled());
+    fireEvent.click(selector);
+    expect(await screen.findByRole("group", { name: "Personal shopper" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Calidad" })).getByRole("option", { name: "Carla Ruiz · carla.ruiz@monastery.co" })).toBeInTheDocument();
+  });
+
+  it("busca el caso, pide la guía con la que llegó y recibe con p_guia_real; avisa si es garantía", async () => {
+    respuestas.recibir_paquete = { ...recibido, es_garantia: true };
+    pintar();
+    fireEvent.change(screen.getByLabelText(TEXTO_BUSCAR_SIN_GUIA), { target: { value: "ana gomez" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar caso" }));
+    const lista = await screen.findByRole("list", { name: "Casos encontrados" });
+    expect(llamadas("buscar_tickets_recepcion")).toEqual([{ p_texto: "ana gomez" }]);
+    const tarjetas = within(lista).getAllByRole("button", { name: "Recibir este paquete" });
+    expect(tarjetas).toHaveLength(2);
+    expect(within(lista).getByText("Sin recibir")).toBeInTheDocument();
+    expect(within(lista).getByText(/Ya recibido/)).toBeInTheDocument();
+    expect(llamadas("recibir_paquete")).toEqual([]);
+
+    fireEvent.click(tarjetas[0]);
+    const dialogo = within(await screen.findByRole("dialog", { name: "Recibir este paquete" }));
+    fireEvent.change(dialogo.getByLabelText("Guía con la que llegó (opcional)"), { target: { value: "COORD123" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Recibir paquete" }));
+    expect(await screen.findByText(MENSAJE_RECIBIDO)).toBeInTheDocument();
+    expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "#R1400", p_guia_real: "COORD123" }]);
+    expect(screen.getByText(AVISO_GARANTIA).className).toContain("amber");
+
+    digitar("700");
+    await waitFor(() => expect(llamadas("recibir_paquete")).toHaveLength(2));
+    expect(llamadas("recibir_paquete")[1]).toEqual({ p_codigo: "700" });
+  });
+
+  it("sin guía real envía p_guia_real null y muestra el mensaje de la búsqueda cuando falla", async () => {
+    pintar();
+    fireEvent.change(screen.getByLabelText(TEXTO_BUSCAR_SIN_GUIA), { target: { value: "1270000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar caso" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Recibir este paquete" }))[1]);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Recibir paquete" }));
+    await waitFor(() => expect(llamadas("recibir_paquete")).toEqual([{ p_codigo: "#R1401", p_guia_real: null }]));
+    expect(screen.queryByText(AVISO_GARANTIA)).not.toBeInTheDocument();
+
+    respuestas.buscar_tickets_recepcion = { ok: false, mensaje: "No tienes permiso para buscar casos" };
+    fireEvent.change(screen.getByLabelText(TEXTO_BUSCAR_SIN_GUIA), { target: { value: "otra cosa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar caso" }));
+    expect(await screen.findByText("No tienes permiso para buscar casos")).toBeInTheDocument();
   });
 });

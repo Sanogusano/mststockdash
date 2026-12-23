@@ -4,17 +4,21 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { cn } from "@/lib/utils";
 import { CasosTab } from "@/components/ecommerce/cambios/CasosTab";
 import { AnalisisTab } from "@/components/ecommerce/cambios/AnalisisTab";
+import { EntregasTab } from "@/components/ecommerce/cambios/EntregasTab";
+import { RegistroGarantiasTab } from "@/components/ecommerce/cambios/RegistroGarantiasTab";
 import { ImprimirNotaPorNumero } from "@/components/ecommerce/cambios/ImprimirNotaCredito";
 import { useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
 
 const PESTANAS = [
   { key: "casos", label: "Casos" },
   { key: "analisis", label: "Análisis" },
+  { key: "entregas", label: "Entregas a bodega" },
+  { key: "garantias", label: "Registro de garantías" },
 ] as const;
 
 export default function CambiosGarantiasPage() {
   const [sp, cambiar] = useParamsUrl();
-  const pestana = sp.get("tab") === "analisis" ? "analisis" : "casos";
+  const pestana = PESTANAS.find((p) => p.key === sp.get("tab"))?.key ?? "casos";
 
   return (
     <SidebarProvider>
@@ -44,7 +48,7 @@ export default function CambiosGarantiasPage() {
                 </button>
               ))}
             </div>
-            {pestana === "casos" ? <CasosTab /> : <AnalisisTab />}
+            {pestana === "casos" ? <CasosTab /> : pestana === "analisis" ? <AnalisisTab /> : pestana === "entregas" ? <EntregasTab /> : <RegistroGarantiasTab />}
           </div>
         </main>
       </div>

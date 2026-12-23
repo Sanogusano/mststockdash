@@ -12,8 +12,10 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { DESTINO_YO, DialogoReasignarRecepcion, SelectorPersonalShopper } from "@/components/ecommerce/cambios/AsignacionRecepcion";
 import { cn } from "@/lib/utils";
 import {
-  claseRecepcion, esMiCaso, etiquetaRecepcion, horaEscaneo, nombreAsignado, type PrendaResumen, type RespuestaRecibir, type ResumenTicket,
+  AVISO_GARANTIA, claseRecepcion, esGarantia, esMiCaso, etiquetaRecepcion, horaEscaneo, nombreAsignado, parametrosRecibir,
+  type PrendaResumen, type RespuestaRecibir, type ResumenTicket,
 } from "@/lib/recibir-paquetes";
+import { BuscarSinGuia } from "@/components/ecommerce/cambios/BuscarSinGuia";
 import { Escaner } from "@/components/ecommerce/cambios/Escaner";
 import { RevisarContenidoSheet } from "@/components/ecommerce/cambios/RevisarContenido";
 import { errMsg, useParamsUrl } from "@/components/ecommerce/cambios/useParamsUrl";
@@ -67,10 +69,8 @@ export default function RecibirPaquetesPage() {
   const { isAdmin } = useUserRole();
 
   const recibir = useMutation({
-    mutationFn: async (v: { codigo: string; forzar?: boolean; asignarA?: string | null }) => {
-      const parametros: Record<string, unknown> = { p_codigo: v.codigo };
-      if (v.forzar) parametros.p_forzar = true;
-      if (isAdmin) parametros.p_asignar_a = v.asignarA ?? null;
+    mutationFn: async (v: { codigo: string; forzar?: boolean; asignarA?: string | null; guiaReal?: string | null }) => {
+      const parametros = parametrosRecibir({ ...v, esAdmin: isAdmin });
       const { data, error } = await (supabase.rpc as any)("recibir_paquete", parametros);
       if (error) throw error;
       return (data ?? {}) as RespuestaRecibir;
@@ -81,11 +81,14 @@ export default function RecibirPaquetesPage() {
     },
     onError: () => sonar(false),
   });
-  const buscar = (c: string, forzar = false) => {
+  // undefined = escaneo o digitación normal (sin p_guia_real); texto o null = recibido desde la búsqueda sin guía.
+  const guiaReal = useRef<string | null | undefined>(undefined);
+  const buscar = (c: string, forzar = false, guia?: string | null) => {
     const limpio = c.trim();
     if (!limpio || recibir.isPending) return;
     setCodigo(limpio);
-    recibir.mutate({ codigo: limpio, forzar, asignarA: destino === DESTINO_YO ? null : destino });
+    if (!forzar) guiaReal.current = guia;
+    recibir.mutate({ codigo: limpio, forzar, asignarA: destino === DESTINO_YO ? null : destino, guiaReal: guiaReal.current });
   };
   const escanear = () => { recibir.reset(); setErrorCamara(null); setErrorFoto(null); setEscaneando(true); };
   const fotoFallida = (mensaje: string) => {
@@ -169,6 +172,8 @@ export default function RecibirPaquetesPage() {
                   </Button>
                 </div>
               </form>
+
+              <BuscarSinGuia ocupado={recibir.isPending} onRecibir={(c, guia) => { recibir.reset(); buscar(c.ticket || c.ticket_id, false, guia); }} />
             </section>
 
             {recibir.isPending && (
@@ -179,7 +184,10 @@ export default function RecibirPaquetesPage() {
             )}
 
             {r && !recibir.isPending && (
-              <section aria-live="polite" data-testid="resultado-paquete">
+              <section aria-live="polite" data-testid="resultado-paquete" className="space-y-3">
+                {esGarantia(r) && (
+                  <p role="status" className={cn("rounded-lg border-2 p-3 text-base font-semibold", TARJETA.ambar)}>{AVISO_GARANTIA}</p>
+                )}
                 {r.ok === true ? (
                   <div className={cn("rounded-lg border-2 p-4 space-y-3", TARJETA.verde)}>
                     <p className="text-lg font-semibold">{r.mensaje || "Paquete recibido"}</p>

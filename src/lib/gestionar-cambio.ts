@@ -2,7 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type OpcionCambio = "cliente_paga" | "igualar" | "descuento";
 export type WhatsappCambio = { estado: "enviado" | "error"; a: string | null; error: string | null };
-export type ArticuloCambio = { nombre?: string; sku?: string; precio_actual?: number; precio?: number; pagado?: number; disponible?: number; stock_guayabal?: number; stock?: number };
+export type OrigenStock = { bodega?: string; disponible?: number; grupo?: "bodega" | "tienda"; ciudad?: string | null };
+export type ArticuloCambio = { nombre?: string; sku?: string; precio_actual?: number; precio?: number; pagado?: number; disponible?: number; stock_guayabal?: number; stock?: number; origenes?: OrigenStock[] | null };
 export type GestionCambio = { tipo?: string; modo?: string; nombre?: string; draft_nombre?: string; saldo?: number; valor?: number; shopify_url?: string; whatsapp?: WhatsappCambio | null; mensaje_cliente?: string };
 export type PreparacionCambio = {
   ok: boolean; error?: string; mensaje?: string; cliente?: string | { nombre?: string };
@@ -11,18 +12,26 @@ export type PreparacionCambio = {
   pago_original?: { medio?: string; autorizacion?: string; id?: string; valor?: number }[];
   errores?: string[]; avisos?: string[]; gestiones?: GestionCambio[];
   puede_crear_draft?: boolean; puede_dar_saldo?: boolean; requiere_opcion?: boolean;
-  draft?: { nombre?: string; url?: string; invoice_url?: string; total_a_pagar?: number };
+  puede_crear_parcial?: boolean; prendas_disponibles?: number;
+  draft?: { nombre?: string; url?: string; invoice_url?: string; total_a_pagar?: number; total_pedido?: number };
+  credito_usado?: number; saldo_pendiente?: number;
   total_a_pagar?: number; saldo?: { url?: string };
   whatsapp?: WhatsappCambio | null; mensaje_cliente?: string;
 };
 export const rolPuedeGestionarCambio = (role?: string) => ["admin", "finanzas", "personal_shopper"].includes(role ?? "");
 export const descuentoValido = (valor: string, diferencia: number) => valor.trim() !== "" && Number.isFinite(Number(valor)) && Number(valor) >= 0 && Number(valor) <= Math.max(0, diferencia);
 export const excedenteCambio = (diferencia: number, opcion: OpcionCambio, descuento: number) => opcion === "igualar" ? 0 : Math.max(0, diferencia - (opcion === "descuento" ? descuento : 0));
+/** "Pedido #D… por $X. Cubierto con la nota crédito: $Y. El cliente paga: $Z"; null si la respuesta no trae el total del pedido. */
+export function resumenPedido(r: PreparacionCambio | null | undefined, fmt: (n: number) => string): string | null {
+  if (!r?.draft || r.draft.total_pedido == null) return null;
+  return `Pedido ${r.draft.nombre || ""} por ${fmt(Number(r.draft.total_pedido))}. Cubierto con la nota crédito: ${fmt(Number(r.credito_usado ?? 0))}. El cliente paga: ${fmt(Number(r.draft.total_a_pagar ?? r.total_a_pagar ?? 0))}`.replace("Pedido  por", "Pedido por");
+}
+export const textoConfirmarParcial = (n: number) => `Se creará el pedido con ${n} ${n === 1 ? "prenda disponible" : "prendas disponibles"}. Las prendas sin stock se compensan con saldo a favor (botón 'Dar saldo a favor' después)`;
 export function tipoGestion(g: GestionCambio) {
   const tipo = g.tipo ?? g.modo;
   return tipo === "draft" || tipo === "crear_draft" || tipo === "pedido_cambio" ? "draft" : tipo === "saldo" || tipo === "saldo_favor" ? "saldo" : tipo;
 }
-export async function invocarGestionCambio(body: { modo: "preparar" | "crear_draft" | "saldo_favor" | "reenviar_whatsapp"; ticket_id: string; opcion?: OpcionCambio; descuento_valor?: number }): Promise<PreparacionCambio> {
+export async function invocarGestionCambio(body: { modo: "preparar" | "crear_draft" | "saldo_favor" | "reenviar_whatsapp"; ticket_id: string; opcion?: OpcionCambio; descuento_valor?: number; parcial?: boolean }): Promise<PreparacionCambio> {
   const { data, error } = await supabase.functions.invoke("cambio-gestionar", { body });
   if (error) {
     let mensaje = error.message;

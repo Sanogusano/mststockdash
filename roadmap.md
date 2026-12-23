@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Módulo Cambios y Garantías: recibir sin guía con guía real opcional, aviso de garantía, responsables por rol, pedido parcial, pestañas Entregas a bodega (acta carta imprimible, recepción de lotes) y Registro de garantías (Excel de 16 columnas), rol Calidad creado. Pruebas y revisión escritorio/móvil con respuestas simuladas.
+- [ ] Verificar el módulo con sesión real: recibir sin guía, crear un lote, imprimir el acta en papel y recibirlo; asignar el rol Calidad a un usuario.
+
 - [x] Gestionar cambio en el detalle: preparación con la estructura suministrada, opciones y confirmación de draft, saldo, errores sin cerrar y refresco; 508 pruebas aprobadas y revisión escritorio/móvil con respuestas simuladas.
 - [ ] Verificar Gestionar cambio con sesión real: creación de draft/saldo y estructura de gestiones existentes; no se ejecutan operaciones reales sin confirmación del propietario.
 

@@ -29,6 +29,7 @@ const ROLE_COLORS: Record<string, string> = {
   finanzas: "bg-emerald-700 text-white hover:bg-emerald-700/90",
   marketing_vendedor: "bg-amber-700 text-white hover:bg-amber-700/90",
   tienda: "bg-gray-600 text-white hover:bg-gray-600/90",
+  calidad: "bg-teal-700 text-white hover:bg-teal-700/90",
 };
 
 interface Props {

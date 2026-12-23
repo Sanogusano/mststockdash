@@ -51,12 +51,42 @@ export type Recepcion = {
 export type ResumenTicket = {
   ticket_id: string; ticket?: string | null; cliente?: string | null; telefono?: string | null; pedido?: string | number | null;
   guia?: string | null; url_reverso?: string | null; nc_ns_numero?: string | null;
-  recepcion?: Recepcion | null; prendas?: PrendaResumen[] | null;
+  recepcion?: Recepcion | null; prendas?: PrendaResumen[] | null; es_garantia?: boolean | null;
 };
 export type RespuestaRecibir = {
   ok?: boolean | null; motivo?: string | null; mensaje?: string | null; puede_forzar?: boolean | null;
-  caso?: ResumenTicket | null; tickets?: ResumenTicket[] | null;
+  caso?: ResumenTicket | null; tickets?: ResumenTicket[] | null; es_garantia?: boolean | null;
 };
+
+export const TEXTO_BUSCAR_SIN_GUIA = "¿No tiene la guía de Reversso? Busca por #R, pedido, cédula, correo, celular o nombre";
+export const AVISO_GARANTIA = "Es GARANTÍA: la revisa y gestiona Calidad";
+export type CasoBusqueda = ResumenTicket & { tipo?: string | null; rechazado?: boolean | null; creado_en?: string | null };
+export type RespuestaBusqueda = { ok?: boolean | null; mensaje?: string | null; casos?: CasoBusqueda[] | null };
+
+/** La garantía puede venir marcada en la respuesta o dentro del caso. */
+export const esGarantia = (r: { es_garantia?: boolean | null; caso?: { es_garantia?: boolean | null } | null } | null | undefined) =>
+  r?.es_garantia === true || r?.caso?.es_garantia === true;
+
+/**
+ * Parámetros de recibir_paquete. Solo admin envía p_asignar_a, y p_guia_real solo viaja cuando el paquete
+ * se recibe desde la búsqueda sin guía (guiaReal distinto de undefined); el escaneo normal nunca lo envía.
+ */
+export function parametrosRecibir(v: { codigo: string; forzar?: boolean; esAdmin: boolean; asignarA?: string | null; guiaReal?: string | null }) {
+  const p: Record<string, unknown> = { p_codigo: v.codigo };
+  if (v.forzar) p.p_forzar = true;
+  if (v.esAdmin) p.p_asignar_a = v.asignarA ?? null;
+  if (v.guiaReal !== undefined) p.p_guia_real = v.guiaReal?.trim() || null;
+  return p;
+}
+
+export type Responsable = { user_id: string; nombre: string | null; email: string | null; rol?: string | null };
+const GRUPOS_RESPONSABLES = [{ rol: "personal_shopper", label: "Personal shopper" }, { rol: "calidad", label: "Calidad" }];
+/** Agrupa a quién se puede asignar un caso por rol, en orden fijo y sin grupos vacíos. */
+export function agruparResponsables(lista: Responsable[] | null | undefined): { label: string; personas: Responsable[] }[] {
+  return GRUPOS_RESPONSABLES
+    .map((g) => ({ label: g.label, personas: (lista ?? []).filter((p) => p.rol === g.rol) }))
+    .filter((g) => g.personas.length > 0);
+}
 export type RespuestaRevision = { ok?: boolean | null; estado?: string | null; mensaje?: string | null; caso?: ResumenTicket | null };
 export type Marca = { resultado: Resultado | null; comentario: string };
 export type Marcas = Record<string, Marca>;

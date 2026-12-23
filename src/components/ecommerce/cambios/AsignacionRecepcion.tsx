@@ -4,14 +4,13 @@ import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
-import type { RespuestaRecibir } from "@/lib/recibir-paquetes";
+import { agruparResponsables, type Responsable, type RespuestaRecibir } from "@/lib/recibir-paquetes";
 import { errMsg } from "./useParamsUrl";
 
 export const DESTINO_YO = "yo";
 
-type PersonalShopper = { user_id: string; nombre: string | null; email: string | null };
 type PaqueteReasignar = { ticket_id: string; ticket: string | null; cliente: string | null };
 
 /** Selector administrativo compartido por la recepción y la reasignación. */
@@ -22,11 +21,11 @@ export function SelectorPersonalShopper({ id, value, onChange, disabled = false 
   disabled?: boolean;
 }) {
   const shoppers = useQuery({
-    queryKey: ["personal-shoppers"],
-    queryFn: async (): Promise<PersonalShopper[]> => {
-      const { data, error } = await (supabase.rpc as any)("listar_personal_shoppers");
+    queryKey: ["responsables-cambios"],
+    queryFn: async (): Promise<Responsable[]> => {
+      const { data, error } = await (supabase.rpc as any)("listar_responsables_cambios");
       if (error) throw error;
-      return (data ?? []) as PersonalShopper[];
+      return (data ?? []) as Responsable[];
     },
     staleTime: 60_000,
   });
@@ -40,16 +39,21 @@ export function SelectorPersonalShopper({ id, value, onChange, disabled = false 
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={DESTINO_YO}>Yo</SelectItem>
-          {(shoppers.data ?? []).map((p) => (
-            <SelectItem key={p.user_id} value={p.user_id}>
-              {p.nombre || p.email || "Sin nombre"}{p.email ? ` · ${p.email}` : ""}
-            </SelectItem>
+          {agruparResponsables(shoppers.data).map((g) => (
+            <SelectGroup key={g.label}>
+              <SelectLabel>{g.label}</SelectLabel>
+              {g.personas.map((p) => (
+                <SelectItem key={p.user_id} value={p.user_id}>
+                  {p.nombre || p.email || "Sin nombre"}{p.email ? ` · ${p.email}` : ""}
+                </SelectItem>
+              ))}
+            </SelectGroup>
           ))}
         </SelectContent>
       </Select>
-      {shoppers.isLoading && <p className="text-xs text-muted-foreground">Cargando personal shoppers…</p>}
+      {shoppers.isLoading && <p className="text-xs text-muted-foreground">Cargando responsables…</p>}
       {shoppers.error && (
-        <p role="alert" className="text-xs text-red-700">No se pudo cargar el personal shopper: {errMsg(shoppers.error)}</p>
+        <p role="alert" className="text-xs text-red-700">No se pudieron cargar los responsables: {errMsg(shoppers.error)}</p>
       )}
     </div>
   );
