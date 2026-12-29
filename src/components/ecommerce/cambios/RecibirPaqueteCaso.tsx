@@ -12,9 +12,17 @@ import { rolPuedeRecibirCaso } from "@/lib/rol-calidad";
 import { Escaner } from "./Escaner";
 import { errMsg } from "./useParamsUrl";
 
-type CasoRecepcion = Pick<Caso, "ticket_id" | "ticket" | "cliente_nombre" | "proxima_accion">;
+type CasoRecepcion = Pick<Caso, "ticket_id" | "ticket" | "cliente_nombre" | "proxima_accion" | "recepcion_estado">;
 
-/** Recibe desde el detalle un caso que espera paquete, sin salir de Cambios y Garantías. */
+const ACCIONES_RECIBIR_PAQUETE = new Set([
+  "Recibir paquete",
+  "Esperando paquete",
+  "Esperando que el cliente envíe",
+  "Revisar novedad de la guía",
+  "Falta nota crédito: el reemplazo ya se creó",
+]);
+
+/** Recibe desde el detalle un caso aún sin recepción, sin salir de Cambios y Garantías. */
 export function RecibirPaqueteCaso({ caso }: { caso: CasoRecepcion }) {
   const { role } = useUserRole();
   const qc = useQueryClient();
@@ -42,7 +50,8 @@ export function RecibirPaqueteCaso({ caso }: { caso: CasoRecepcion }) {
     },
   });
 
-  if (!rolPuedeRecibirCaso(role) || caso.proxima_accion !== "Esperando paquete") return null;
+  const sinRecepcion = !caso.recepcion_estado?.trim();
+  if (!rolPuedeRecibirCaso(role) || !sinRecepcion || !ACCIONES_RECIBIR_PAQUETE.has(caso.proxima_accion ?? "")) return null;
 
   const abrir = () => {
     recibir.reset();
