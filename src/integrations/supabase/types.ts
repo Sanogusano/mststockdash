@@ -2052,6 +2052,101 @@ export type Database = {
           },
         ]
       }
+      crm_segmento_cliente: {
+        Row: {
+          acepta_email: boolean | null
+          calculado_en: string | null
+          cambio_en: string | null
+          canal: string | null
+          ciclo: string | null
+          cliente_key: string
+          compras_12m: number | null
+          compras_total: number | null
+          dias_sin_compra: number | null
+          ns_entity: string | null
+          potencial: string | null
+          primera_compra: string | null
+          revisar: boolean | null
+          segmento: string
+          segmento_anterior: string | null
+          shopify_customer_id: string | null
+          ultima_compra: string | null
+          valor_12m: number | null
+          valor_actual: string | null
+          valor_total: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          acepta_email?: boolean | null
+          calculado_en?: string | null
+          cambio_en?: string | null
+          canal?: string | null
+          ciclo?: string | null
+          cliente_key: string
+          compras_12m?: number | null
+          compras_total?: number | null
+          dias_sin_compra?: number | null
+          ns_entity?: string | null
+          potencial?: string | null
+          primera_compra?: string | null
+          revisar?: boolean | null
+          segmento: string
+          segmento_anterior?: string | null
+          shopify_customer_id?: string | null
+          ultima_compra?: string | null
+          valor_12m?: number | null
+          valor_actual?: string | null
+          valor_total?: number | null
+        }
+        Update: {
+          acepta_email?: boolean | null
+          calculado_en?: string | null
+          cambio_en?: string | null
+          canal?: string | null
+          ciclo?: string | null
+          cliente_key?: string
+          compras_12m?: number | null
+          compras_total?: number | null
+          dias_sin_compra?: number | null
+          ns_entity?: string | null
+          potencial?: string | null
+          primera_compra?: string | null
+          revisar?: boolean | null
+          segmento?: string
+          segmento_anterior?: string | null
+          shopify_customer_id?: string | null
+          ultima_compra?: string | null
+          valor_12m?: number | null
+          valor_actual?: string | null
+          valor_total?: number | null
+        }
+        Relationships: []
+      }
+      crm_segmento_historial: {
+        Row: {
+          ciclo: string | null
+          cliente_key: string
+          mes: string
+          segmento: string
+          valor_12m: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          ciclo?: string | null
+          cliente_key: string
+          mes: string
+          segmento: string
+          valor_12m?: number | null
+        }
+        Update: {
+          ciclo?: string | null
+          cliente_key?: string
+          mes?: string
+          segmento?: string
+          valor_12m?: number | null
+        }
+        Relationships: []
+      }
       descuentos_tiendas: {
         Row: {
           actualizado_en: string
@@ -8540,8 +8635,23 @@ export type Database = {
         Args: { p_activacion_id?: number; p_mes?: string }
         Returns: Json
       }
+      crm_calcular_segmentos: {
+        Args: { p_corte?: string; p_solo_historial?: boolean }
+        Returns: Json
+      }
       crm_cargar_pedidos_netsuite: { Args: { p_desde?: string }; Returns: Json }
       crm_catalogo_tienda: { Args: { p_location: string }; Returns: Json }
+      crm_clientes_segmento: {
+        Args: {
+          p_buscar?: string
+          p_ciclo?: string
+          p_limite?: number
+          p_offset?: number
+          p_revisar?: boolean
+          p_segmento?: string
+        }
+        Returns: Json
+      }
       crm_entidades_sin_puente: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8591,6 +8701,7 @@ export type Database = {
         Args: { p_limite?: number; p_location: string }
         Returns: Json
       }
+      crm_tablero_segmentos: { Args: { p_mes?: string }; Returns: Json }
       crm_tienda_ok: { Args: { p_location: string }; Returns: boolean }
       cron_snapshot_netsuite: {
         Args: Record<PropertyKey, never>
