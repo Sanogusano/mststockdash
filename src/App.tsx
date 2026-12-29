@@ -71,6 +71,7 @@ import CambiosGarantiasPage from "./pages/ecommerce/CambiosGarantias";
 import RecibirPaquetesPage from "./pages/ecommerce/RecibirPaquetes";
 import { RequireRole } from "@/components/RequireRole";
 import CrmTiendasPage from "./pages/CrmTiendas";
+import CrmSegmentosPage from "./pages/CrmSegmentos";
 import { ROLES_CRM } from "@/lib/crm-tiendas";
 import { MODULO_RESUMEN, MODULO_RESUMEN_TOPS } from "@/lib/rol-producto";
 import ConfiguracionEstadoSistemaPage from "./pages/ConfiguracionEstadoSistema";
@@ -161,6 +162,8 @@ const App = () => (
           <Route path="/vendedores" element={<Guard module="vendedores" action="view"><VendedoresPage /></Guard>} />
           <Route path="/accionables" element={<Guard module="dashboards.centro_accion" action="view"><GestionComercialPage /></Guard>} />
           <Route path="/rendimiento-red" element={<Guard module="dashboards.rendimiento_red" action="view"><RendimientoRedPage /></Guard>} />
+
+          <Route path="/crm/segmentos" element={<ProtectedRoute><RequireRole roles={["admin"]}><CrmSegmentosPage /></RequireRole></ProtectedRoute>} />
 
           {/* ===== CRM Tiendas (sección propia) ===== */}
           <Route path="/crm-tiendas" element={<ProtectedRoute><RequireRole roles={ROLES_CRM}><CrmTiendasPage /></RequireRole></ProtectedRoute>} />

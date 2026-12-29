@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { MessagesSquare, Radio, ScanLine, ShoppingBag, ShoppingCart } from "lucide-react";
 import { ROL_CRM_TIENDA, RUTA_CRM, menuTienda } from "@/lib/crm-tiendas";
 import { MODULOS_RESUMEN } from "@/lib/rol-producto";
+import { RUTA_SEGMENTOS } from "@/lib/crm-segmentos";
 import { RUTA_CALIDAD } from "@/lib/rol-calidad";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,6 +40,7 @@ type NavItem = {
 
 // Items principales en orden solicitado
 const mayoristasItem: NavItem = { title: "Mayoristas", url: "/mayoristas", icon: Handshake, description: "Órdenes, clientes y cartera", module: "dashboards.resumen_ejecutivo", action: "view" };
+const crmSegmentosItem: NavItem = { title: "Segmentos", url: RUTA_SEGMENTOS, icon: Users, description: "Segmentos y evolución de clientes", module: "role:admin", action: "view" };
 const crmTiendasItem: NavItem = { title: "CRM Tiendas", url: RUTA_CRM, icon: MessagesSquare, description: "Clientes para contactar por WhatsApp", module: "role:gerencia,personal_shopper,crm_tienda", action: "view" };
 const resumenItem: NavItem = { title: "Resumen Ejecutivo", url: "/", icon: TrendingUp, description: "Desempeño comercial", module: "dashboards.resumen_ejecutivo", action: "view" };
 const bfLiveItem: NavItem = { title: "Ventas en Vivo", url: "/ventas-vivo", icon: Radio, description: "Ventas en vivo", module: "dashboards.ventas_vivo", action: "view" };
@@ -241,6 +243,7 @@ export function AppSidebar() {
   const [herramientasOpen, setHerramientasOpen] = useState(isHerramientasActive);
   const [zoomOpen, setZoomOpen] = useState(isZoomActive);
   const [catalogoOpen, setCatalogoOpen] = useState(isCatalogoActive);
+  const [crmOpen, setCrmOpen] = useState(location.pathname === RUTA_SEGMENTOS);
 
   useEffect(() => {
     if (isCatalogoActive) {
@@ -482,6 +485,14 @@ export function AppSidebar() {
                   {ecommerceOpen && visibleEcommerce.map((item) => renderItem(item, true))}
                 </>
               )}
+
+              {/* CRM: independiente del CRM de tiendas, solo admin */}
+              {isAdmin && <>
+                <SidebarMenuItem><SidebarMenuButton asChild><button onClick={() => setCrmOpen((v) => !v)} aria-expanded={crmOpen} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent/40 hover:text-sidebar-foreground">
+                  <Users className="h-[18px] w-[18px] shrink-0" /><span className="text-sm leading-tight flex-1 text-left truncate">CRM</span><ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${crmOpen ? "rotate-180" : ""}`} />
+                </button></SidebarMenuButton></SidebarMenuItem>
+                {crmOpen && renderItem(crmSegmentosItem, 1)}
+              </>}
 
               {/* CRM Tiendas: sección propia */}
               {can(crmTiendasItem.module, crmTiendasItem.action) && renderItem(crmTiendasItem)}

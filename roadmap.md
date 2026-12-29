@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] CRM → Segmentos solo admin: mapa combinado, KPIs, revisión, evolución, movimientos, detalle filtrado/paginado y Excel; 567 pruebas y revisión escritorio/móvil con respuestas simuladas y archivos Excel de 100 clientes.
+- [ ] Confirmar CRM Segmentos con sesión admin real; el Supabase externo no permite generar una sesión de prueba.
+
 - [x] Integrar tallas sugeridas en Gestionar cambio: selección y validación por prenda, conservación en preparar/crear_draft completo y parcial, etiqueta aplicada y Cambiar; saldo y demás flujos intactos. Cinco pruebas nuevas y recorridos escritorio/móvil con respuestas simuladas. Se corrigió además la lectura de sincronización de Reversso al registro más reciente por el rechazo de agregados en PostgREST.
 
 - [x] Agregar estado de sincronización con Reversso en Cambios y Garantías: texto junto al título, aviso amarillo sobre la bandeja tras 2 horas y actualización cada 5 minutos; ambos estados verificados en escritorio y móvil con respuestas simuladas, sin alterar el resto del módulo.

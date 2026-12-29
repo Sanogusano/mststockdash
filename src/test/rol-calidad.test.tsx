@@ -93,3 +93,19 @@ describe("acceso del rol Calidad", () => {
     expect(screen.getByRole("link", { name: "Cambios y Garantías" })).toBeInTheDocument();
   });
 });
+
+it("CRM → Segmentos solo aparece para admin y queda separado de CRM Tiendas", () => {
+  mocks.role = "admin";
+  pintarMenu("/crm/segmentos");
+  expect(screen.getByRole("button", { name: "CRM" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Segmentos" })).toHaveAttribute("href", "/crm/segmentos");
+  expect(screen.getByRole("link", { name: "CRM Tiendas" })).toHaveAttribute("href", "/crm-tiendas");
+  cleanup();
+  for (const role of ["gerencia", "personal_shopper", "crm_tienda", "calidad", "finanzas"]) {
+    mocks.role = role;
+    pintarMenu("/crm/segmentos");
+    expect(screen.queryByRole("button", { name: "CRM" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Segmentos" })).not.toBeInTheDocument();
+    cleanup();
+  }
+});

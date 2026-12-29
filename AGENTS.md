@@ -29,3 +29,5 @@
 - Rol producto: las reglas de permisos del Resumen Ejecutivo (acceso con cualquiera de dos módulos, vista solo-tops) y el modo solo lectura viven puros en src/lib/rol-producto.ts; las pantallas leen useSoloLectura y RequirePermission acepta anyOf, así ningún rol se compara a mano en cada página.
 - Philip (chat de datos para admin y gerencia) se monta una sola vez en App.tsx dentro de BrowserRouter y llama la función philip existente; visibilidad por rol, historial enviado y lectura de la respuesta viven puros en src/lib/philip.ts, así ninguna pantalla lo incluye ni decide quién lo ve.
 - Entregas a bodega y Registro de garantías son pestañas de Cambios y Garantías con reglas puras en src/lib/entregas-bodega.ts y src/lib/registro-garantias.ts; el acta se imprime con window.print() desde un portal .acta-impresion en body (CSS de impresión en index.css), así la hoja solo contiene el acta sin abrir otra pestaña.
+
+- CRM Segmentos uses its own crm-segmentos presentation module and the two existing admin-only RPCs; shared color, aggregation, pagination and export helpers live in src/lib/crm-segmentos.ts to keep CRM Tiendas unchanged and rules testable.
