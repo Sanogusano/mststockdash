@@ -1340,6 +1340,61 @@ export type Database = {
         }
         Relationships: []
       }
+      clientes_ns_shopify: {
+        Row: {
+          actualizado_en: string | null
+          apellido: string | null
+          ciudad: string | null
+          creado_en: string | null
+          documento: string | null
+          email: string | null
+          estado: string
+          motivo: string | null
+          nombre: string | null
+          ns_creado: string | null
+          ns_id: number
+          puntos: number | null
+          shopify_customer_id: string | null
+          telefono: string | null
+          valor_compras: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string | null
+          apellido?: string | null
+          ciudad?: string | null
+          creado_en?: string | null
+          documento?: string | null
+          email?: string | null
+          estado?: string
+          motivo?: string | null
+          nombre?: string | null
+          ns_creado?: string | null
+          ns_id: number
+          puntos?: number | null
+          shopify_customer_id?: string | null
+          telefono?: string | null
+          valor_compras?: number | null
+        }
+        Update: {
+          actualizado_en?: string | null
+          apellido?: string | null
+          ciudad?: string | null
+          creado_en?: string | null
+          documento?: string | null
+          email?: string | null
+          estado?: string
+          motivo?: string | null
+          nombre?: string | null
+          ns_creado?: string | null
+          ns_id?: number
+          puntos?: number | null
+          shopify_customer_id?: string | null
+          telefono?: string | null
+          valor_compras?: number | null
+        }
+        Relationships: []
+      }
       codigos_postales: {
         Row: {
           codigo_dane: string
@@ -1634,6 +1689,34 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_cliente_shopify: {
+        Row: {
+          acepta_email: boolean
+          actualizado_en: string
+          celular: string | null
+          email: string | null
+          nombre: string | null
+          shopify_customer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          acepta_email?: boolean
+          actualizado_en?: string
+          celular?: string | null
+          email?: string | null
+          nombre?: string | null
+          shopify_customer_id: string
+        }
+        Update: {
+          acepta_email?: boolean
+          actualizado_en?: string
+          celular?: string | null
+          email?: string | null
+          nombre?: string | null
+          shopify_customer_id?: string
+        }
+        Relationships: []
+      }
       crm_cliente_tienda: {
         Row: {
           celular: string
@@ -1881,7 +1964,7 @@ export type Database = {
       crm_pedidos: {
         Row: {
           canal: string
-          celular: string
+          celular: string | null
           creado_en: string
           fuente: string
           id_cliente_externo: string | null
@@ -1893,7 +1976,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           canal: string
-          celular: string
+          celular?: string | null
           creado_en: string
           fuente: string
           id_cliente_externo?: string | null
@@ -1904,7 +1987,7 @@ export type Database = {
         }
         Update: {
           canal?: string
-          celular?: string
+          celular?: string | null
           creado_en?: string
           fuente?: string
           id_cliente_externo?: string | null
@@ -3007,6 +3090,7 @@ export type Database = {
           base_gravable: number | null
           canal: string | null
           cliente_documento: string | null
+          cliente_entity_id: string | null
           cliente_nit: string | null
           cliente_nombre: string | null
           creado_por: string | null
@@ -3038,6 +3122,7 @@ export type Database = {
           base_gravable?: number | null
           canal?: string | null
           cliente_documento?: string | null
+          cliente_entity_id?: string | null
           cliente_nit?: string | null
           cliente_nombre?: string | null
           creado_por?: string | null
@@ -3068,6 +3153,7 @@ export type Database = {
           base_gravable?: number | null
           canal?: string | null
           cliente_documento?: string | null
+          cliente_entity_id?: string | null
           cliente_nit?: string | null
           cliente_nombre?: string | null
           creado_por?: string | null
@@ -8454,7 +8540,14 @@ export type Database = {
         Args: { p_activacion_id?: number; p_mes?: string }
         Returns: Json
       }
+      crm_cargar_pedidos_netsuite: { Args: { p_desde?: string }; Returns: Json }
       crm_catalogo_tienda: { Args: { p_location: string }; Returns: Json }
+      crm_entidades_sin_puente: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          entity_id: string
+        }[]
+      }
       crm_enviados: {
         Args: { p_limite?: number; p_location: string }
         Returns: Json
