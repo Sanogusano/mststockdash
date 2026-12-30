@@ -3022,6 +3022,8 @@ export type Database = {
       }
       mayorista_ordenes: {
         Row: {
+          aprobado_en: string | null
+          aprobado_por: string | null
           cantidad: number
           cantidad_facturada: number
           cliente_id: string | null
@@ -3031,6 +3033,7 @@ export type Database = {
           fecha: string
           item_id: string | null
           linea: number
+          memo: string | null
           neto: number
           padre_id: string | null
           sincronizado_en: string | null
@@ -3042,6 +3045,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          aprobado_en?: string | null
+          aprobado_por?: string | null
           cantidad?: number
           cantidad_facturada?: number
           cliente_id?: string | null
@@ -3051,6 +3056,7 @@ export type Database = {
           fecha: string
           item_id?: string | null
           linea: number
+          memo?: string | null
           neto?: number
           padre_id?: string | null
           sincronizado_en?: string | null
@@ -3061,6 +3067,8 @@ export type Database = {
           vendedor_ns?: string | null
         }
         Update: {
+          aprobado_en?: string | null
+          aprobado_por?: string | null
           cantidad?: number
           cantidad_facturada?: number
           cliente_id?: string | null
@@ -3070,6 +3078,7 @@ export type Database = {
           fecha?: string
           item_id?: string | null
           linea?: number
+          memo?: string | null
           neto?: number
           padre_id?: string | null
           sincronizado_en?: string | null
@@ -4477,6 +4486,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      presupuesto_diario: {
+        Row: {
+          cargado_en: string | null
+          cargado_por: string | null
+          clave: string
+          fecha: string
+          fuente: string | null
+          monto: number
+        }
+        ComputedFields: never
+        Insert: {
+          cargado_en?: string | null
+          cargado_por?: string | null
+          clave: string
+          fecha: string
+          fuente?: string | null
+          monto: number
+        }
+        Update: {
+          cargado_en?: string | null
+          cargado_por?: string | null
+          clave?: string
+          fecha?: string
+          fuente?: string | null
+          monto?: number
+        }
+        Relationships: []
       }
       presupuestos_config: {
         Row: {
@@ -10095,6 +10132,7 @@ export type Database = {
           venta_real: number
         }[]
       }
+      reporte_cumplimiento_diario: { Args: { p_fecha?: string }; Returns: Json }
       reporte_cumplimiento_ejecutivo: {
         Args: {
           p_canal?: string
