@@ -304,3 +304,133 @@ export async function exportCumplimientoXLS(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// Reporte diario independiente: el export anterior se conserva sin cambios.
+export type FilaCumplimientoDiario = {
+  grupo: string; orden_grupo: number; clave: string; nombre: string;
+  presupuesto_mes: number; venta_bruta_dia: number; nc_dia: number; venta_dia: number;
+  unidades_dia: number; presupuesto_dia_dist: number; presupuesto_dia_lineal: number;
+  venta_bruta_acum: number; nc_acum: number; venta_acum: number; unidades_acum: number;
+  presupuesto_fecha_dist: number; presupuesto_fecha_lineal: number;
+};
+export type ReporteCumplimientoDiario = {
+  fecha: string; dias_mes: number; dias_transcurridos: number; filas: FilaCumplimientoDiario[];
+};
+const CAMPOS_DIARIOS = [
+  "presupuesto_mes", "venta_bruta_dia", "nc_dia", "venta_dia", "unidades_dia",
+  "presupuesto_dia_dist", "presupuesto_dia_lineal", "venta_bruta_acum", "nc_acum",
+  "venta_acum", "unidades_acum", "presupuesto_fecha_dist", "presupuesto_fecha_lineal",
+] as const;
+const DIGITALES = ["Tienda Online", "Personal Shopper", "Addi Marketplace", "Falabella", "Web Silidubai"];
+const MESES_DIARIOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+export function fechaDefaultExcel(anio: number, mes: number, ahora = new Date()): string {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora);
+  const prefijo = `${anio}-${String(mes).padStart(2, "0")}`;
+  return hoy.startsWith(prefijo) ? hoy : `${prefijo}-${new Date(anio, mes, 0).getDate()}`;
+}
+export function nombreExcelDiario(fecha: string): string {
+  const [anio, mes, dia] = fecha.split("-");
+  return `Dato_de_venta_diario_${dia}-${MESES_DIARIOS[Number(mes) - 1]}-${anio}.xlsx`;
+}
+export function cumplimientoDiario(neta: number, presupuesto: number): number | string {
+  return presupuesto === 0 ? "-" : neta / presupuesto;
+}
+export type LineaDiaria = { fila: FilaCumplimientoDiario; numero: number | null; total: boolean; general?: boolean };
+export function filasExcelDiario(filas: FilaCumplimientoDiario[]): LineaDiaria[] {
+  const resultado: LineaDiaria[] = [];
+  let numero = 0;
+  const subtotal = (nombre: string, items: FilaCumplimientoDiario[], general = false) => {
+    const fila = { nombre } as FilaCumplimientoDiario;
+    for (const campo of CAMPOS_DIARIOS) fila[campo] = items.reduce((s, item) => s + Number(item[campo] ?? 0), 0);
+    resultado.push({ fila, numero: null, total: true, general });
+  };
+  for (const grupo of ["Zona 1", "Zona 2"]) {
+    const items = filas.filter(f => f.grupo === grupo).sort((a, b) => b.venta_dia - a.venta_dia || a.nombre.localeCompare(b.nombre, "es"));
+    items.forEach(fila => resultado.push({ fila, numero: ++numero, total: false }));
+    subtotal(`TOTAL ${grupo.toUpperCase()}`, items);
+  }
+  subtotal("TOTAL TIENDAS COLOMBIA", filas.filter(f => f.grupo === "Zona 1" || f.grupo === "Zona 2"));
+  const digitales = filas.filter(f => f.grupo === "Digital").sort((a, b) => {
+    const ai = DIGITALES.indexOf(a.nombre), bi = DIGITALES.indexOf(b.nombre);
+    return (ai < 0 ? DIGITALES.length : ai) - (bi < 0 ? DIGITALES.length : bi) || a.nombre.localeCompare(b.nombre, "es");
+  });
+  digitales.forEach(fila => resultado.push({ fila, numero: null, total: false }));
+  subtotal("TOTAL DIGITAL", digitales);
+  const mayoristas = filas.filter(f => f.grupo === "Mayoristas");
+  mayoristas.forEach(fila => resultado.push({ fila, numero: null, total: false }));
+  subtotal("TOTAL MAYORISTAS", mayoristas);
+  subtotal("TOTAL COLOMBIA", filas, true);
+  return resultado;
+}
+export function crearExcelCumplimientoDiario(reporte: ReporteCumplimientoDiario): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Ventas diarias");
+  ws.columns = [7, 38, 24, 24, 24, 24, 24, 24, 24, 24, 18, 24].map(width => ({ width }));
+  const nota = ws.addRow(["Venta neta = venta − notas crédito. Mayoristas: día = órdenes ingresadas ese día; acumulado = órdenes aprobadas menos notas crédito. Valores sin IVA."]);
+  ws.mergeCells(nota.number, 1, nota.number, 12);
+  nota.getCell(1).font = { size: 10, color: { argb: "FF666666" } };
+  nota.getCell(1).alignment = { wrapText: true, vertical: "middle" };
+  nota.height = 30;
+  for (let c = 1; c <= 12; c++) nota.getCell(c).border = borderThin;
+  const [anio, mes, dia] = reporte.fecha.split("-");
+  const lineas = filasExcelDiario(reporte.filas);
+  for (const acumulado of [false, true]) {
+    const columnas = acumulado ? 12 : 10;
+    const distribucion = acumulado ? [9, 10] : [8, 9];
+    const cumplimientos = acumulado ? [8, 10] : [7, 9];
+    if (acumulado) ws.addRow([]);
+    const titulo = ws.addRow([acumulado ? `VENTAS Y CUMPLIMIENTO ACUMULADO ${MESES_DIARIOS[Number(mes) - 1].toUpperCase()} · Del 1 al ${Number(dia)} de ${anio}` : `VENTAS DEL DÍA ${dia}/${mes}/${anio}`]);
+    ws.mergeCells(titulo.number, 1, titulo.number, columnas);
+    titulo.height = 30;
+    for (let c = 1; c <= columnas; c++) titulo.getCell(c).border = borderThin;
+    titulo.getCell(1).font = { bold: true, size: 14 };
+    titulo.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+    const cabecera = ws.addRow(acumulado
+      ? ["#", "TIENDA / CANAL", "PRESUPUESTO MENSUAL", "VENTA", "NC", "VENTA NETA", "PRESUPUESTO A LA FECHA", "CUMPLIMIENTO", "PRESUPUESTO A LA FECHA DISTRIBUCIÓN", "CUMPLIMIENTO DISTRIBUCIÓN", "UNIDADES", "PROMEDIO DIARIO"]
+      : ["#", "TIENDA / CANAL", "VENTA", "NC", "VENTA NETA", "PRESUPUESTO DÍA", "CUMPLIMIENTO", "PRESUPUESTO DÍA DISTRIBUCIÓN", "CUMPLIMIENTO DISTRIBUCIÓN", "UNIDADES"]);
+    cabecera.height = 48;
+    cabecera.eachCell(cell => {
+      cell.font = { bold: true, size: 10 };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.border = borderThin;
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: distribucion.includes(Number(cell.col)) ? "FFFFC000" : "FFF2F2F2" } };
+    });
+    if (!acumulado) ws.views = [{ state: "frozen", xSplit: 2, ySplit: cabecera.number, topLeftCell: `C${cabecera.number + 1}`, activeCell: `C${cabecera.number + 1}` }];
+    for (const linea of lineas) {
+      const f = linea.fila;
+      const r = ws.addRow(acumulado
+        ? [linea.numero, f.nombre, Number(f.presupuesto_mes), Number(f.venta_bruta_acum), Number(f.nc_acum), Number(f.venta_acum), Number(f.presupuesto_fecha_lineal), cumplimientoDiario(Number(f.venta_acum), Number(f.presupuesto_fecha_lineal)), Number(f.presupuesto_fecha_dist), cumplimientoDiario(Number(f.venta_acum), Number(f.presupuesto_fecha_dist)), Number(f.unidades_acum), linea.total && reporte.dias_transcurridos > 0 ? Number(f.venta_acum) / reporte.dias_transcurridos : null]
+        : [linea.numero, f.nombre, Number(f.venta_bruta_dia), Number(f.nc_dia), Number(f.venta_dia), Number(f.presupuesto_dia_lineal), cumplimientoDiario(Number(f.venta_dia), Number(f.presupuesto_dia_lineal)), Number(f.presupuesto_dia_dist), cumplimientoDiario(Number(f.venta_dia), Number(f.presupuesto_dia_dist)), Number(f.unidades_dia)]);
+      for (let c = 1; c <= columnas; c++) {
+        const cell = r.getCell(c), amarillo = distribucion.includes(c);
+        cell.border = { ...borderThin, ...(linea.total ? { top: { style: "thick" as const, color: { argb: "FF000000" } } } : {}) };
+        cell.font = { size: 11, bold: linea.total, color: { argb: linea.general && !amarillo ? "FFFFFFFF" : "FF000000" } };
+        cell.alignment = { horizontal: c === 2 ? "left" : "right", vertical: "middle" };
+        const fondo = linea.general ? (amarillo ? "FFFFC000" : "FF262626") : linea.total ? (amarillo ? "FFFFE699" : "FFD9E2F3") : amarillo ? "FFFFF2CC" : undefined;
+        if (fondo) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fondo } };
+        if (cumplimientos.includes(c)) {
+          cell.numFmt = PCT_FMT;
+          if (typeof cell.value === "number" && !linea.general) cell.font = { ...cell.font, color: pctFont(cell.value * 100).color };
+        } else if (c >= 3) cell.numFmt = c === (acumulado ? 11 : 10) ? "#,##0" : COP_FMT;
+      }
+    }
+  }
+  return wb;
+}
+export async function exportCumplimientoDiarioXLS(fecha: string) {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { data, error } = await supabase.rpc("reporte_cumplimiento_diario" as any, { p_fecha: fecha });
+  if (error) throw error;
+  const reporte = data as unknown as ReporteCumplimientoDiario;
+  if (!reporte || !Array.isArray(reporte.filas)) throw new Error("El reporte diario no devolvió filas válidas");
+  const buffer = await crearExcelCumplimientoDiario(reporte).xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreExcelDiario(fecha);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}

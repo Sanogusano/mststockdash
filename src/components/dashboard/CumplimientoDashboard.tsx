@@ -6,10 +6,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, Target, Calendar, Store, Globe, MapPin, FlagTriangleRight, Turtle, Rabbit, Rocket, FileDown, FileSpreadsheet, Skull } from "lucide-react";
+import { TrendingUp, Target, Calendar, Store, Globe, MapPin, FlagTriangleRight, Turtle, Rabbit, Rocket, FileDown, Skull } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportCumplimientoPDF } from "@/lib/cumplimiento-pdf-export";
-import { exportCumplimientoXLS } from "@/lib/cumplimiento-xls-export";
+import { ExportarCumplimientoDiario } from "./ExportarCumplimientoDiario";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 
 const MONTHS = [
@@ -546,7 +546,7 @@ export function CumplimientoDashboard({ tienda }: { tienda?: TiendaPresupuesto }
     <div className="space-y-6">
       {/* Period Selector & Filters */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Calendar className="h-5 w-5 text-muted-foreground" />
             <Select value={anio.toString()} onValueChange={(v) => setAnio(Number(v))}>
@@ -563,30 +563,8 @@ export function CumplimientoDashboard({ tienda }: { tienda?: TiendaPresupuesto }
             </Select>
           </div>
           {!tienda && (
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2"
-              onClick={() => exportCumplimientoXLS(
-                filteredRows,
-                {
-                  label: "TOTAL COMPAÑÍA",
-                  budget: totalBudget,
-                  ventaNeta: totalVentaNeta,
-                  pct: globalPct,
-                  pctToDate,
-                  budgetToDate,
-                  unidades: totalUnidades,
-                  ticket: ticketPromedio,
-                },
-                MONTHS[mes - 1],
-                anio
-              )}
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              Generar Excel
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportarCumplimientoDiario key={`${anio}-${mes}`} anio={anio} mes={mes} />
             <Button
               variant="outline"
               size="sm"
