@@ -364,21 +364,21 @@ export function filasExcelDiario(filas: FilaCumplimientoDiario[]): LineaDiaria[]
 }
 export function crearExcelCumplimientoDiario(reporte: ReporteCumplimientoDiario): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Ventas diarias");
-  ws.columns = [7, 38, 24, 24, 24, 24, 24, 24, 24, 24, 18, 24].map(width => ({ width }));
-  const nota = ws.addRow(["Venta neta = venta − notas crédito. Mayoristas: día = órdenes ingresadas ese día; acumulado = órdenes aprobadas menos notas crédito. Valores sin IVA."]);
-  ws.mergeCells(nota.number, 1, nota.number, 12);
-  nota.getCell(1).font = { size: 10, color: { argb: "FF666666" } };
-  nota.getCell(1).alignment = { wrapText: true, vertical: "middle" };
-  nota.height = 30;
-  for (let c = 1; c <= 12; c++) nota.getCell(c).border = borderThin;
   const [anio, mes, dia] = reporte.fecha.split("-");
   const lineas = filasExcelDiario(reporte.filas);
+  const anchos = [7, 38, 24, 24, 24, 24, 24, 24, 24, 24, 18, 24];
   for (const acumulado of [false, true]) {
     const columnas = acumulado ? 12 : 10;
     const distribucion = acumulado ? [9, 10] : [8, 9];
     const cumplimientos = acumulado ? [8, 10] : [7, 9];
-    if (acumulado) ws.addRow([]);
+    const ws = wb.addWorksheet(acumulado ? "Acumulado" : "Día");
+    ws.columns = anchos.slice(0, columnas).map(width => ({ width }));
+    const nota = ws.addRow(["Venta neta = venta − notas crédito. Mayoristas: día = órdenes ingresadas ese día; acumulado = órdenes aprobadas menos notas crédito. Valores sin IVA."]);
+    ws.mergeCells(nota.number, 1, nota.number, columnas);
+    nota.getCell(1).font = { size: 10, color: { argb: "FF666666" } };
+    nota.getCell(1).alignment = { wrapText: true, vertical: "middle" };
+    nota.height = 30;
+    for (let c = 1; c <= columnas; c++) nota.getCell(c).border = borderThin;
     const titulo = ws.addRow([acumulado ? `VENTAS Y CUMPLIMIENTO ACUMULADO ${MESES_DIARIOS[Number(mes) - 1].toUpperCase()} · Del 1 al ${Number(dia)} de ${anio}` : `VENTAS DEL DÍA ${dia}/${mes}/${anio}`]);
     ws.mergeCells(titulo.number, 1, titulo.number, columnas);
     titulo.height = 30;
@@ -395,7 +395,7 @@ export function crearExcelCumplimientoDiario(reporte: ReporteCumplimientoDiario)
       cell.border = borderThin;
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: distribucion.includes(Number(cell.col)) ? "FFFFC000" : "FFF2F2F2" } };
     });
-    if (!acumulado) ws.views = [{ state: "frozen", xSplit: 2, ySplit: cabecera.number, topLeftCell: `C${cabecera.number + 1}`, activeCell: `C${cabecera.number + 1}` }];
+    ws.views = [{ state: "frozen", xSplit: 2, ySplit: cabecera.number, topLeftCell: `C${cabecera.number + 1}`, activeCell: `C${cabecera.number + 1}` }];
     for (const linea of lineas) {
       const f = linea.fila;
       const r = ws.addRow(acumulado

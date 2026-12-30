@@ -32,20 +32,45 @@ describe("Excel diario de cumplimiento", () => {
     expect(cumplimientoDiario(40, 0)).toBe("-");
     expect(cumplimientoDiario(0, 100)).toBe(0);
   });
-  it("escribe dos bloques con montos originales, ratios ponderados y promedio solo en totales", async () => {
+  it("crea las hojas Día y Acumulado con sus encabezados y conserva montos, ratios y estilos", async () => {
     const wb = crearExcelCumplimientoDiario(reporte);
     const copia = new ExcelJS.Workbook(); await copia.xlsx.load(await wb.xlsx.writeBuffer());
-    const ws = copia.getWorksheet("Ventas diarias")!;
-    const matching = (nombre: string) => { const rs: ExcelJS.Row[] = []; ws.eachRow(r => { if (r.getCell(2).value === nombre) rs.push(r); }); return rs; };
-    const [a, b] = matching("A");
-    expect(a.getCell(3).value).toBe(125); expect(a.getCell(4).value).toBe(25); expect(a.getCell(5).value).toBe(100); expect(a.getCell(6).value).toBe(100); expect(a.getCell(7).value).toBe(1);
-    expect(b.getCell(6).value).toBe(1000); expect(b.getCell(12).value).toBeNull();
-    const [ta, tb] = matching("TOTAL ZONA 1");
-    expect(ta.getCell(7).value).toBeCloseTo(190 / 150); expect(tb.getCell(12).value).toBeCloseTo(1900 / 21);
-    expect(matching("C")[0].getCell(7).value).toBe("-");
-    expect(ws.views[0]).toMatchObject({ state: "frozen", xSplit: 2, ySplit: 3 });
-    expect(a.getCell(3).numFmt).toBe('"$" #,##0'); expect(a.getCell(7).numFmt).toBe("0%");
-    expect(matching("A")).toHaveLength(2);
+    expect(copia.worksheets.map(hoja => hoja.name)).toEqual(["Día", "Acumulado"]);
+    const dia = copia.getWorksheet("Día")!;
+    const acumulado = copia.getWorksheet("Acumulado")!;
+    expect(dia.getRow(1).getCell(1).value).toBe("Venta neta = venta − notas crédito. Mayoristas: día = órdenes ingresadas ese día; acumulado = órdenes aprobadas menos notas crédito. Valores sin IVA.");
+    expect(acumulado.getRow(1).getCell(1).value).toBe(dia.getRow(1).getCell(1).value);
+    expect(dia.model.merges).toContain("A1:J1");
+    expect(acumulado.model.merges).toContain("A1:L1");
+    expect(dia.getRow(2).getCell(1).value).toBe("VENTAS DEL DÍA 21/12/2026");
+    expect(acumulado.getRow(2).getCell(1).value).toBe("VENTAS Y CUMPLIMIENTO ACUMULADO DICIEMBRE · Del 1 al 21 de 2026");
+    const encabezado = (ws: ExcelJS.Worksheet, columnas: number) => Array.from({ length: columnas }, (_, i) => ws.getRow(3).getCell(i + 1).value);
+    expect(encabezado(dia, 10)).toEqual(["#", "TIENDA / CANAL", "VENTA", "NC", "VENTA NETA", "PRESUPUESTO DÍA", "CUMPLIMIENTO", "PRESUPUESTO DÍA DISTRIBUCIÓN", "CUMPLIMIENTO DISTRIBUCIÓN", "UNIDADES"]);
+    expect(encabezado(acumulado, 12)).toEqual(["#", "TIENDA / CANAL", "PRESUPUESTO MENSUAL", "VENTA", "NC", "VENTA NETA", "PRESUPUESTO A LA FECHA", "CUMPLIMIENTO", "PRESUPUESTO A LA FECHA DISTRIBUCIÓN", "CUMPLIMIENTO DISTRIBUCIÓN", "UNIDADES", "PROMEDIO DIARIO"]);
+    expect(dia.columns).toHaveLength(10);
+    expect(acumulado.columns).toHaveLength(12);
+    expect(dia.views[0]).toMatchObject({ state: "frozen", xSplit: 2, ySplit: 3 });
+    expect(acumulado.views[0]).toMatchObject({ state: "frozen", xSplit: 2, ySplit: 3 });
+    const filaPorNombre = (ws: ExcelJS.Worksheet, nombre: string) => {
+      let encontrada: ExcelJS.Row | undefined;
+      ws.eachRow(r => { if (r.getCell(2).value === nombre) encontrada = r; });
+      return encontrada!;
+    };
+    const aDia = filaPorNombre(dia, "A");
+    const aAcumulado = filaPorNombre(acumulado, "A");
+    expect(aDia.getCell(1).value).toBe(1);
+    expect(aAcumulado.getCell(1).value).toBe(1);
+    expect(aDia.getCell(3).value).toBe(125); expect(aDia.getCell(4).value).toBe(25); expect(aDia.getCell(5).value).toBe(100); expect(aDia.getCell(6).value).toBe(100); expect(aDia.getCell(7).value).toBe(1);
+    expect(aAcumulado.getCell(6).value).toBe(1000); expect(aAcumulado.getCell(12).value).toBeNull();
+    const totalZonaDia = filaPorNombre(dia, "TOTAL ZONA 1");
+    const totalZonaAcumulado = filaPorNombre(acumulado, "TOTAL ZONA 1");
+    expect(totalZonaDia.getCell(7).value).toBeCloseTo(190 / 150); expect(totalZonaAcumulado.getCell(12).value).toBeCloseTo(1900 / 21);
+    expect(filaPorNombre(dia, "C").getCell(7).value).toBe("-");
+    expect(aDia.getCell(3).numFmt).toBe('"$" #,##0'); expect(aDia.getCell(7).numFmt).toBe("0%");
+    const colorFondo = (fill: ExcelJS.Fill) => fill.type === "pattern" ? fill.fgColor?.argb : undefined;
+    expect(colorFondo(totalZonaDia.getCell(3).fill)).toBe("FFD9E2F3");
+    expect(colorFondo(totalZonaDia.getCell(8).fill)).toBe("FFFFE699");
+    expect(colorFondo(filaPorNombre(dia, "TOTAL COLOMBIA").getCell(3).fill)).toBe("FF262626");
   });
   it("errores de la RPC no crean archivo y muestran el mensaje real", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "Sin permiso para reporte diario" } });
