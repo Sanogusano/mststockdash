@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSoloLectura } from "@/hooks/useSoloLectura";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { differenceInCalendarDays, format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,11 +19,69 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+export const LINEAS_EXCLUIDAS = ["MUESTRAS", "OTHER", "BOLSA", "INSUMOS"];
+export type OrdenLinea = "venta" | "inventario" | "ventana";
+const ORDEN_FILTERS: { value: OrdenLinea; label: string }[] = [
+  { value: "venta", label: "Unidades vendidas" },
+  { value: "inventario", label: "Inventario" },
+  { value: "ventana", label: "% en ventana" },
+];
+
 const PAGE_SIZE = 15;
 const DIGITAL_LOCATION_ID = "71474315479";
 const nf = (v: number | null | undefined) => Number(v ?? 0).toLocaleString("es-CO");
 const f1 = (v: number | null | undefined) => Number(v ?? 0).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const stColor = (pct: number) => (pct >= 70 ? "bg-success" : pct >= 30 ? "bg-warning" : "bg-danger");
+
+export function resolverOrdenLinea(valor: string | null): OrdenLinea {
+  return valor === "inventario" || valor === "ventana" ? valor : "venta";
+}
+
+function numeroOrden(valor: number | null | undefined): number | null {
+  if (valor == null) return null;
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numero : null;
+}
+
+function compararNumeroDesc(a: number | null | undefined, b: number | null | undefined): number {
+  const na = numeroOrden(a);
+  const nb = numeroOrden(b);
+  if (na == null && nb == null) return 0;
+  if (na == null) return 1;
+  if (nb == null) return -1;
+  return nb - na;
+}
+
+export function ordenarLineas<T extends Pick<LineaRow, "linea" | "und_vendidas" | "stock_total" | "pct_uds_en_ventana">>(lineas: T[], orden: OrdenLinea): T[] {
+  return lineas.slice().sort((a, b) => {
+    let resultado = orden === "venta"
+      ? compararNumeroDesc(a.und_vendidas, b.und_vendidas)
+      : orden === "inventario"
+        ? compararNumeroDesc(a.stock_total, b.stock_total)
+        : compararNumeroDesc(a.pct_uds_en_ventana, b.pct_uds_en_ventana);
+    if (resultado !== 0) return resultado;
+
+    if (orden === "venta") {
+      resultado = compararNumeroDesc(a.stock_total, b.stock_total);
+    } else if (orden === "inventario") {
+      resultado = compararNumeroDesc(a.und_vendidas, b.und_vendidas);
+    } else {
+      resultado = compararNumeroDesc(a.und_vendidas, b.und_vendidas);
+      if (resultado !== 0) return resultado;
+      resultado = compararNumeroDesc(a.stock_total, b.stock_total);
+    }
+    if (resultado !== 0) return resultado;
+    return (a.linea ?? "").localeCompare(b.linea ?? "", "es", { sensitivity: "base" });
+  });
+}
+
+export function esLineaVisible(linea: Pick<LineaRow, "linea" | "und_vendidas" | "stock_total">): boolean {
+  const nombre = (linea.linea ?? "").trim();
+  if (!nombre || LINEAS_EXCLUIDAS.includes(nombre.toUpperCase())) return false;
+  const vendidas = linea.und_vendidas;
+  const stock = linea.stock_total;
+  return !(vendidas != null && stock != null && Number(vendidas) === 0 && Number(stock) === 0);
+}
 
 const CANAL_FILTERS = [
   { value: "all", label: "Todos los canales" },
@@ -105,6 +164,8 @@ function SalesBreakdownBars({ full, rebajas, promo, total }: { full: number; reb
 
 export default function SaludLineaPage() {
   const soloLectura = useSoloLectura();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const orden = resolverOrdenLinea(searchParams.get("orden"));
   const [days, setDays] = useState(30);
   const [customFrom, setCustomFrom] = useState<Date | undefined>();
   const [customTo, setCustomTo] = useState<Date | undefined>();
@@ -115,6 +176,7 @@ export default function SaludLineaPage() {
   const [stFilter, setStFilter] = useState("all");
   const [estadoFilter, setEstadoFilter] = useState("all");
   const [clasif, setClasif] = useState("all");
+  const [lineaSeleccionada, setLineaSeleccionada] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<LineaRow | null>(null);
 
@@ -159,9 +221,9 @@ export default function SaludLineaPage() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "es"));
   }, [data]);
 
-  const rows = useMemo(() => {
+  const lineasOrdenadas = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let all = (data ?? []).filter((r) => !q || r.linea?.toLowerCase().includes(q));
+    let all = (data ?? []).filter(esLineaVisible).filter((r) => !q || r.linea?.toLowerCase().includes(q));
     if (clasif !== "all") all = all.filter((r) => (r.clasificacion ?? "").trim() === clasif);
     if (wosFilter !== "all") all = all.filter((r) => {
       const w = r.wos;
@@ -176,11 +238,23 @@ export default function SaludLineaPage() {
       return stFilter === "high" ? s >= 70 : stFilter === "medium" ? s >= 30 && s < 70 : s < 30;
     });
     if (estadoFilter !== "all") all = all.filter((r) => estadoMatches(r.estado_salud, estadoFilter));
-    // Orden por defecto: % del inventario dentro de ventana, nulls al final.
-    return all.slice().sort((a, b) => (b.pct_uds_en_ventana ?? -1) - (a.pct_uds_en_ventana ?? -1));
-  }, [data, search, clasif, wosFilter, stFilter, estadoFilter]);
+    return ordenarLineas(all, orden);
+  }, [data, search, clasif, wosFilter, stFilter, estadoFilter, orden]);
 
-  useMemo(() => setPage(0), [search, clasif, wosFilter, stFilter, estadoFilter, locationId, canal, dias_atras, p_hasta]);
+  const rows = useMemo(() => lineaSeleccionada
+    ? lineasOrdenadas.filter((r) => r.linea === lineaSeleccionada)
+    : lineasOrdenadas, [lineasOrdenadas, lineaSeleccionada]);
+
+  const cambiarOrden = (valor: string) => {
+    const siguiente = resolverOrdenLinea(valor);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("orden", siguiente);
+      return next;
+    });
+  };
+
+  useMemo(() => setPage(0), [search, clasif, wosFilter, stFilter, estadoFilter, locationId, canal, dias_atras, p_hasta, orden, lineaSeleccionada]);
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const paged = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
@@ -286,6 +360,50 @@ export default function SaludLineaPage() {
                   {clasifOpts.map(([v, n]) => <SelectItem key={v} value={v}>{v} ({n})</SelectItem>)}
                 </SelectContent>
               </Select>
+              <Select value={orden} onValueChange={cambiarOrden}>
+                <SelectTrigger className="w-full sm:w-[250px] h-10" aria-label="Ordenar por">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground mr-2 shrink-0">Ordenar por</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>{ORDEN_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Filtrar por línea">
+              <button
+                type="button"
+                aria-pressed={lineaSeleccionada === null}
+                onClick={() => setLineaSeleccionada(null)}
+                className={cn(
+                  "h-10 px-3 rounded-md border text-xs font-medium transition-colors flex items-center gap-1.5 shrink-0",
+                  lineaSeleccionada === null ? "bg-foreground text-background border-foreground" : "bg-background text-muted-foreground border-border hover:bg-muted/50"
+                )}
+              >
+                Todas
+              </button>
+              {lineasOrdenadas.map((r) => {
+                const activa = lineaSeleccionada === r.linea;
+                const metrica = orden === "venta"
+                  ? `${nf(r.und_vendidas)} und`
+                  : orden === "inventario"
+                    ? `${nf(r.stock_total)} inv`
+                    : r.pct_uds_en_ventana == null ? "—" : `${f1(r.pct_uds_en_ventana)}%`;
+                return (
+                  <button
+                    key={`chip-${r.linea}`}
+                    type="button"
+                    aria-pressed={activa}
+                    onClick={() => setLineaSeleccionada((actual) => actual === r.linea ? null : r.linea)}
+                    className={cn(
+                      "h-10 px-3 rounded-md border text-xs font-medium transition-colors flex items-center gap-1.5 shrink-0 whitespace-nowrap",
+                      activa ? "bg-foreground text-background border-foreground" : "bg-background text-muted-foreground border-border hover:bg-muted/50"
+                    )}
+                  >
+                    <span>{r.linea} ·</span>
+                    <span className="text-[10px] font-normal opacity-80">{metrica}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between">
@@ -319,8 +437,8 @@ export default function SaludLineaPage() {
                           <TableHead className="min-w-[140px]">WOS</TableHead>
                           <TableHead className="min-w-[170px]">
                             <Tooltip>
-                              <TooltipTrigger asChild><span className="cursor-help underline decoration-dotted underline-offset-4">En ventana ↓</span></TooltipTrigger>
-                              <TooltipContent className="max-w-xs text-xs">% de las unidades en inventario cuyo WOS está dentro de la ventana comercial. Orden por defecto.</TooltipContent>
+                              <TooltipTrigger asChild><span className="cursor-help underline decoration-dotted underline-offset-4">En ventana{orden === "ventana" ? " ↓" : ""}</span></TooltipTrigger>
+                              <TooltipContent className="max-w-xs text-xs">% de las unidades en inventario cuyo WOS está dentro de la ventana comercial.</TooltipContent>
                             </Tooltip>
                           </TableHead>
                           <TableHead className="w-36 text-center">Salud</TableHead>
