@@ -44,6 +44,10 @@ export interface LineaRow {
   rdv_indice: number | null;
   rdv_estado: string | null;
   und_vendidas: number;
+  venta_neta?: number | null;
+  costo_venta?: number | null;
+  venta_neta_con_costo?: number | null;
+  costo_inventario?: number | null;
   und_vendidas_vida: number;
   und_full_price: number;
   und_rebajas: number;

@@ -18,12 +18,16 @@ import { Search, Download, Clock, Gauge, Pause, Layers } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { EtiquetaCosto } from "@/components/dashboard/EtiquetaCosto";
+import { colorMargenComercial, fmtMargenComercial, fmtMillonesCosto, margenComercial } from "@/lib/costos-comerciales";
 
 export const LINEAS_EXCLUIDAS = ["MUESTRAS", "OTHER", "BOLSA", "INSUMOS"];
-export type OrdenLinea = "venta" | "inventario" | "ventana";
+export type OrdenLinea = "venta" | "venta_neta" | "inventario" | "costo_inventario" | "ventana";
 const ORDEN_FILTERS: { value: OrdenLinea; label: string }[] = [
   { value: "venta", label: "Unidades vendidas" },
+  { value: "venta_neta", label: "Venta neta" },
   { value: "inventario", label: "Inventario" },
+  { value: "costo_inventario", label: "Inventario al costo" },
   { value: "ventana", label: "% en ventana" },
 ];
 
@@ -34,7 +38,7 @@ const f1 = (v: number | null | undefined) => Number(v ?? 0).toLocaleString("es-C
 const stColor = (pct: number) => (pct >= 70 ? "bg-success" : pct >= 30 ? "bg-warning" : "bg-danger");
 
 export function resolverOrdenLinea(valor: string | null): OrdenLinea {
-  return valor === "inventario" || valor === "ventana" ? valor : "venta";
+  return ORDEN_FILTERS.some((f) => f.value === valor) ? valor as OrdenLinea : "venta";
 }
 
 function numeroOrden(valor: number | null | undefined): number | null {
@@ -52,9 +56,13 @@ function compararNumeroDesc(a: number | null | undefined, b: number | null | und
   return nb - na;
 }
 
-export function ordenarLineas<T extends Pick<LineaRow, "linea" | "und_vendidas" | "stock_total" | "pct_uds_en_ventana">>(lineas: T[], orden: OrdenLinea): T[] {
+export function ordenarLineas<T extends Pick<LineaRow, "linea" | "und_vendidas" | "stock_total" | "pct_uds_en_ventana" | "venta_neta" | "costo_inventario">>(lineas: T[], orden: OrdenLinea): T[] {
   return lineas.slice().sort((a, b) => {
-    let resultado = orden === "venta"
+    let resultado = orden === "venta_neta"
+      ? compararNumeroDesc(a.venta_neta, b.venta_neta)
+      : orden === "costo_inventario"
+      ? compararNumeroDesc(a.costo_inventario, b.costo_inventario)
+      : orden === "venta"
       ? compararNumeroDesc(a.und_vendidas, b.und_vendidas)
       : orden === "inventario"
         ? compararNumeroDesc(a.stock_total, b.stock_total)
@@ -269,6 +277,9 @@ export default function SaludLineaPage() {
         "Productos activos": r.productos_activos,
         "% uds en ventana": r.pct_uds_en_ventana ?? "",
         "Und. Vendidas": r.und_vendidas,
+        "Venta neta": r.venta_neta ?? "",
+        "Margen %": margenComercial(r.venta_neta_con_costo, r.costo_venta) == null ? "–" : margenComercial(r.venta_neta_con_costo, r.costo_venta)! * 100,
+        "Inventario al costo": r.costo_inventario ?? "",
         "Und. Full Price": r.und_full_price,
         "Und. Rebajas": r.und_rebajas,
         "Und. Promo": r.und_promo,
@@ -383,7 +394,11 @@ export default function SaludLineaPage() {
               </button>
               {lineasOrdenadas.map((r) => {
                 const activa = lineaSeleccionada === r.linea;
-                const metrica = orden === "venta"
+                const metrica = orden === "venta_neta"
+                  ? fmtMillonesCosto(r.venta_neta)
+                  : orden === "costo_inventario"
+                  ? fmtMillonesCosto(r.costo_inventario)
+                  : orden === "venta"
                   ? `${nf(r.und_vendidas)} und`
                   : orden === "inventario"
                     ? `${nf(r.stock_total)} inv`
@@ -430,6 +445,9 @@ export default function SaludLineaPage() {
                           <TableHead className="min-w-[200px]">Línea</TableHead>
                           <TableHead className="text-right">Productos</TableHead>
                           <TableHead className="text-right">Unidades vendidas</TableHead>
+                          <TableHead className="text-right whitespace-nowrap">Venta neta</TableHead>
+                          <TableHead className="text-right whitespace-nowrap"><EtiquetaCosto>Margen %</EtiquetaCosto></TableHead>
+                          <TableHead className="text-right whitespace-nowrap"><EtiquetaCosto>Inventario al costo</EtiquetaCosto></TableHead>
                           <TableHead className="min-w-[170px]">Antigüedad y ritmo</TableHead>
                           <TableHead className="min-w-[180px]">Desglose Ventas</TableHead>
                           <TableHead>Stock</TableHead>
@@ -465,6 +483,9 @@ export default function SaludLineaPage() {
                                 <p className="text-[10px] text-muted-foreground">activos</p>
                               </TableCell>
                               <TableCell className="text-right"><span className="text-base font-semibold">{nf(r.und_vendidas)}</span></TableCell>
+                              <TableCell className="text-right whitespace-nowrap tabular-nums">{fmtMillonesCosto(r.venta_neta)}</TableCell>
+                              <TableCell className={cn("text-right whitespace-nowrap font-semibold tabular-nums", colorMargenComercial(margenComercial(r.venta_neta_con_costo, r.costo_venta)))}>{fmtMargenComercial(margenComercial(r.venta_neta_con_costo, r.costo_venta))}</TableCell>
+                              <TableCell className="text-right whitespace-nowrap tabular-nums">{fmtMillonesCosto(r.costo_inventario)}</TableCell>
                               <TableCell className="align-top">
                                 <div className="flex items-start gap-1.5">
                                   <Clock className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />

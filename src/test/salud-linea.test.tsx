@@ -48,6 +48,10 @@ function fila(linea: string | null, und_vendidas: number | null, stock_total: nu
   return {
     linea,
     und_vendidas,
+    venta_neta: linea === "T-SHIRT" ? 10000000 : linea === "HOODIE" ? 2000000 : null,
+    costo_inventario: linea === "T-SHIRT" ? 1000000 : linea === "HOODIE" ? 5000000 : null,
+    venta_neta_con_costo: linea === "T-SHIRT" ? 10000000 : 0,
+    costo_venta: linea === "T-SHIRT" ? 4000000 : 0,
     stock_total,
     pct_uds_en_ventana,
     productos: 1,
@@ -211,4 +215,37 @@ describe("Salud por Línea — orden y depuración", () => {
     expect(h.csv).toHaveBeenCalledTimes(1);
     expect(h.csv.mock.calls[0][0].map((r: Record<string, unknown>) => r["Línea"])).toEqual(["HOODIE", "T-SHIRT", "CAP"]);
   });
+  it("ordena las métricas monetarias con nulos al final y desempates", () => {
+    const rows = [
+      { ...fila("B", 10, 5, 0), venta_neta: 20, costo_inventario: 30 },
+      { ...fila("A", 10, 5, 0), venta_neta: 20, costo_inventario: 30 },
+      { ...fila("C", 20, 2, 0), venta_neta: 20, costo_inventario: 30 },
+      { ...fila("N", 99, 99, 0), venta_neta: null, costo_inventario: null },
+    ];
+    for (const orden of ["venta_neta", "costo_inventario"] as const) {
+      expect(ordenarLineas(rows, orden).map((r) => r.linea)).toEqual(["C", "A", "B", "N"]);
+      expect(resolverOrdenLinea(orden)).toBe(orden);
+    }
+  });
+
+  it("sincroniza tabla, chips, URL y exportación con los nuevos órdenes y columnas", async () => {
+    const { container } = await montar("/lineas?orden=venta_neta");
+    expect(lineasTabla(container)).toEqual(["T-SHIRT", "HOODIE", "CAP"]);
+    expect(grupoLineas(container).textContent).toContain("$10,0M");
+    const tr = container.querySelector("tbody tr")!;
+    expect(tr.textContent).toContain("60,0%");
+    expect(tr.querySelector("td.text-success")).not.toBeNull();
+    const headers = [...container.querySelectorAll("th")].map((th) => th.textContent);
+    expect(headers.slice(3, 6)).toEqual(["Venta neta", "Margen %ⓘ", "Inventario al costoⓘ"]);
+    fireEvent.change(selectorOrden(container), { target: { value: "costo_inventario" } });
+    await waitFor(() => expect(screen.getByTestId("url")).toHaveTextContent("orden=costo_inventario"));
+    expect(lineasTabla(container)).toEqual(["HOODIE", "T-SHIRT", "CAP"]);
+    expect(grupoLineas(container).textContent).toContain("$5,0M");
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    const exported = h.csv.mock.calls[0][0];
+    expect(exported.map((r: Record<string, unknown>) => r["Línea"])).toEqual(["HOODIE", "T-SHIRT", "CAP"]);
+    expect(exported[1]).toMatchObject({ "Venta neta": 10000000, "Margen %": 60, "Inventario al costo": 1000000 });
+    expect(exported[0]["Margen %"]).toBe("–");
+  });
+
 });

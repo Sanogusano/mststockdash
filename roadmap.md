@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Agregar costos y margen en Top Productos/PDF y Salud por Línea, nuevos órdenes y exportaciones; pruebas y revisión escritorio/móvil con respuestas simuladas.
+
 - [x] Salud por Línea: orden por venta/inventario/ventana persistente en URL, chips de líneas con filtros, depuración de líneas y CSV en el orden visible; 577 pruebas y revisión escritorio/móvil con respuestas simuladas.
 - [x] Rehacer solo el Excel de cumplimiento con reporte_cumplimiento_diario, fecha del mes, dos bloques y formato del analista; 572 pruebas y descarga/errores en escritorio y móvil con respuestas simuladas. Excel admite una sola inmovilización: se fija TIENDA y el primer encabezado.
 - [ ] Confirmar el Excel diario con sesión real; Supabase externo no permite generar una sesión de prueba.

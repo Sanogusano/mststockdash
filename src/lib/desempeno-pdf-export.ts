@@ -1,8 +1,8 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { fmtVentaNeta } from "@/lib/venta-neta-format";
+import { CostosComerciales, TOOLTIP_COSTO, margenComercial, fmtMargenComercial, fmtMillonesCosto, nivelMargenComercial } from "@/lib/costos-comerciales";
 
-export interface DesempenoPdfRow {
+export interface DesempenoPdfRow extends CostosComerciales {
   foto: string;
   producto: string;
   categoria: string;
@@ -23,7 +23,10 @@ export interface DesempenoPdfRow {
   venta_neta?: number | null;
 }
 
-export interface DesempenoPdfKpis {
+export interface DesempenoPdfKpis extends CostosComerciales {
+  und_tiendas?: number;
+  und_outlets?: number;
+  und_digital?: number;
   unidades: number;
   referencias: number;
   venta_neta: number;
@@ -57,6 +60,7 @@ const ROW_H = 18;
 const MAX_PARALLEL = 6;
 
 const n = (v: unknown) => Number(v) || 0;
+const margenColor = (margen: number | null): RGB => ({ verde: GREEN, naranja: ORANGE, rojo: [220, 38, 38] as RGB, "sin-dato": MUTED })[nivelMargenComercial(margen)];
 const fmt = (v: unknown) => n(v).toLocaleString("es-CO");
 
 /** jsPDF core fonts can't render emoji / non-Latin1 chars. */
@@ -178,7 +182,7 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
   doc.text(`Generado: ${cleanText(generado)}`, pageW - M, 29, { align: "right" });
 
   // ── KPI cards ──
-  const cardY = 34, cardH = 34, gap = 6;
+  const cardY = 34, cardH = 52, gap = 6;
   const cardW = (pageW - 2 * M - gap) / 2;
   const card = (x: number) => {
     doc.setDrawColor(225, 225, 230);
@@ -208,7 +212,26 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   doc.setTextColor(...DARK);
-  doc.text(fmtVentaNeta(kpis.venta_neta), cardRight, cardY + 19, { align: "right" });
+  doc.text(fmtMillonesCosto(kpis.venta_neta), cardRight, cardY + 19, { align: "right" });
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Costo de lo vendido: ${fmtMillonesCosto(kpis.costo_venta)}`, M + 5, cardY + 34);
+  const margenTotal = margenComercial(kpis.venta_neta_con_costo, kpis.costo_venta);
+  doc.setTextColor(...margenColor(margenTotal));
+  doc.text(`Margen bruto: ${fmtMargenComercial(margenTotal)}`, cardRight, cardY + 34, { align: "right" });
+  const ventasCanal = [
+    { label: "Tiendas", value: n(kpis.und_tiendas), color: GREEN },
+    { label: "Outlets", value: n(kpis.und_outlets), color: ORANGE },
+    { label: "Digital", value: n(kpis.und_digital), color: BLUE },
+  ];
+  ventasCanal.forEach((b, i) => {
+    const x = M + 5 + i * (cardW - 10) / 3;
+    doc.setFontSize(7.5);
+    doc.setTextColor(...b.color);
+    doc.text(b.label, x, cardY + 41);
+    doc.setTextColor(...DARK);
+    doc.text(`${fmt(b.value)} · ${kpis.unidades ? (b.value / kpis.unidades * 100).toFixed(1) : "0"}%`, x, cardY + 46);
+  });
 
   const x2 = M + cardW + gap;
   card(x2);
@@ -256,11 +279,20 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
     });
   }
 
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...MUTED);
+  doc.text(`Inventario al costo: ${fmtMillonesCosto(kpis.costo_inventario)}`, x2 + 5, cardY + 39);
+  const notaY = cardY + cardH + 4;
+  doc.setFontSize(7);
+  const nota = doc.splitTextToSize(cleanText(TOOLTIP_COSTO.replace(/−/g, "-").replace(/≈/g, "aprox. ")), pageW - 2 * M) as string[];
+  doc.text(nota, M, notaY);
+
   // ── Table ──
-  const body = rows.map((r, i) => [String(i + 1), "", cleanText(r.categoria), "", "", "", ""]);
+  const body = rows.map((r, i) => [String(i + 1), "", cleanText(r.categoria), "", "", "", "", "", ""]);
   autoTable(doc, {
-    startY: cardY + cardH + 6,
-    head: [["#", "Producto", "Categoría", "Ventas", "Mezcla de precios", "Clasificación", "Inventario"]],
+    startY: notaY + nota.length * 3 + 3,
+    head: [["#", "Producto", "Categoría", "Ventas", "Mezcla de precios", "Clasificación", "Margen %", "Inventario al costo", "Inventario"]],
     body,
     showHead: "everyPage",
     rowPageBreak: "avoid",
@@ -279,12 +311,14 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
     alternateRowStyles: { fillColor: ALT_ROW },
     columnStyles: {
       0: { cellWidth: 8, halign: "center", fontStyle: "bold" },
-      1: { cellWidth: 74 },
-      2: { cellWidth: 28 },
-      3: { cellWidth: 42 },
-      4: { cellWidth: 44 },
-      5: { cellWidth: 38 },
-      6: { cellWidth: 43 },
+      1: { cellWidth: 60 },
+      2: { cellWidth: 22 },
+      3: { cellWidth: 36 },
+      4: { cellWidth: 32 },
+      5: { cellWidth: 30 },
+      6: { cellWidth: 20 },
+      7: { cellWidth: 30 },
+      8: { cellWidth: 39 },
     },
     didDrawCell: (h) => {
       if (h.section !== "body") return;
@@ -329,7 +363,7 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
         doc.setTextColor(...DARK);
         doc.text(fmt(r.und_total), x + 2, y + 6);
         doc.setFontSize(9);
-        doc.text(fmtVentaNeta(r.venta_neta), x + 2, y + 10.5);
+        doc.text(fmtMillonesCosto(r.venta_neta), x + 2, y + 10.5);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
         doc.setTextColor(...MUTED);
@@ -364,6 +398,19 @@ export async function exportDesempenoPDF({ rows, periodoLabel, filtrosLabel, kpi
       }
 
       if (col === 6) {
+        const margen = margenComercial(r.venta_neta_con_costo, r.costo_venta);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.setTextColor(...margenColor(margen));
+        doc.text(fmtMargenComercial(margen), x + width - 2, y + height / 2, { align: "right" });
+      }
+      if (col === 7) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        doc.setTextColor(...DARK);
+        doc.text(fmtMillonesCosto(r.costo_inventario), x + width - 2, y + height / 2, { align: "right" });
+      }
+      if (col === 8) {
         const tie = n(r.stock_tiendas), onl = n(r.stock_online), sb = n(r.stock_standby), may = n(r.stock_mayoristas);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);

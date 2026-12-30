@@ -19,7 +19,8 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { exportDesempenoPDF } from "@/lib/desempeno-pdf-export";
-import { fmtVentaNeta } from "@/lib/venta-neta-format";
+import { EtiquetaCosto } from "@/components/dashboard/EtiquetaCosto";
+import { CostosComerciales, sumarCostos, margenComercial, fmtMargenComercial, fmtMillonesCosto, colorMargenComercial } from "@/lib/costos-comerciales";
 import { exportToCSV } from "@/lib/csv-export";
 import { ProductImageThumb } from "@/components/dashboard/ProductImageThumb";
 import { ProductDetailDrawer } from "@/components/dashboard/ProductDetailDrawer";
@@ -28,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 
-interface ProductRow {
+interface ProductRow extends CostosComerciales {
   foto: string;
   producto: string;
   sku: string;
@@ -333,6 +334,13 @@ export default function DesempenoProductosPage() {
     [universe]
   );
 
+  const costosUniverso = useMemo(() => sumarCostos(universe), [universe]);
+  const ventasCanal = useMemo(() => [
+    { label: "Tiendas", value: universe.reduce((s, r) => s + (Number(r.und_tiendas) || 0), 0), Icon: Store, color: "text-emerald-600", bar: "bg-emerald-500" },
+    { label: "Outlets", value: universe.reduce((s, r) => s + (Number(r.und_outlets) || 0), 0), Icon: Tag, color: "text-amber-600", bar: "bg-amber-500" },
+    { label: "Digital", value: universe.reduce((s, r) => s + (Number(r.und_digital) || 0), 0), Icon: Globe, color: "text-blue-600", bar: "bg-blue-500" },
+  ], [universe]);
+
   // Inventario del universo filtrado (por canal de depósito)
   const inventarioUniverso = useMemo(() => {
     let tiendas = 0, online = 0, standby = 0, mayoristas = 0, total = 0;
@@ -418,6 +426,10 @@ export default function DesempenoProductosPage() {
           unidades: totalUnidadesUniverso,
           referencias: universe.length,
           venta_neta: totalVentaNetaUniverso,
+          ...costosUniverso,
+          und_tiendas: ventasCanal[0].value,
+          und_outlets: ventasCanal[1].value,
+          und_digital: ventasCanal[2].value,
           inventario_total: inventarioUniverso.total,
           stock_tiendas: inventarioUniverso.tiendas,
           stock_online: inventarioUniverso.online,
@@ -554,7 +566,8 @@ export default function DesempenoProductosPage() {
 
               {/* Línea 3: Totales del universo filtrado */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="glass-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                <div className="glass-card rounded-xl p-4">
+                  <div className="grid grid-cols-2 gap-3">
                   <div>
                     <p className="text-xs text-muted-foreground uppercase tracking-widest">Unidades vendidas — universo filtrado</p>
                     <p className="text-2xl font-display font-bold text-primary tabular-nums">
@@ -564,18 +577,45 @@ export default function DesempenoProductosPage() {
                   <div>
                     <p className="text-xs text-muted-foreground uppercase tracking-widest">Venta neta — universo filtrado</p>
                     <p className="text-2xl font-display font-bold text-primary tabular-nums">
-                      {fmtVentaNeta(totalVentaNetaUniverso)}
+                      {fmtMillonesCosto(totalVentaNetaUniverso)}
                     </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest">Costo de lo vendido</p>
+                    <p className="text-xl font-bold tabular-nums">{fmtMillonesCosto(costosUniverso.costo_venta)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest"><EtiquetaCosto>Margen bruto</EtiquetaCosto></p>
+                    <p className={cn("text-xl font-bold tabular-nums", colorMargenComercial(costosUniverso.margen))}>{fmtMargenComercial(costosUniverso.margen)}</p>
+                  </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-3">
+                    {ventasCanal.map((b) => <div key={b.label}>
+                      <p className="flex items-center gap-1 text-[10px] text-muted-foreground"><b.Icon className={cn("h-3 w-3 shrink-0", b.color)} />{b.label}</p>
+                      <p className="text-sm font-semibold tabular-nums">{b.value.toLocaleString("es-CO")}</p>
+                      <p className="text-[10px] text-muted-foreground tabular-nums">{totalUnidadesUniverso > 0 ? ((b.value / totalUnidadesUniverso) * 100).toFixed(1) : "0"}%</p>
+                    </div>)}
+                  </div>
+                  <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-muted/40">
+                    {totalUnidadesUniverso > 0 && ventasCanal.map((b) => b.value > 0 ? <div key={b.label} className={b.bar} style={{ width: `${b.value / totalUnidadesUniverso * 100}%` }} /> : null)}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
                     {universe.length.toLocaleString("es-CO")} referencias · mostrando {filtered.length.toLocaleString("es-CO")}
                   </p>
                 </div>
                 <div className="glass-card rounded-xl p-4">
+                  <div className="grid grid-cols-2 gap-3">
+                  <div>
                   <p className="text-xs text-muted-foreground uppercase tracking-widest">Inventario — universo filtrado</p>
                   <p className="text-2xl font-display font-bold text-primary tabular-nums">
                     {inventarioUniverso.total.toLocaleString("es-CO")}
                   </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest"><EtiquetaCosto>Inventario al costo</EtiquetaCosto></p>
+                    <p className="text-2xl font-display font-bold text-primary tabular-nums">{fmtMillonesCosto(costosUniverso.costo_inventario)}</p>
+                  </div>
+                  </div>
                   <div className="grid grid-cols-4 gap-2 mt-3">
                     {invBlocks.map(b => (
                       <div key={b.label}>
@@ -624,6 +664,8 @@ export default function DesempenoProductosPage() {
                         <TableHead className="text-right min-w-[140px]">Ventas</TableHead>
                         <TableHead className="min-w-[140px]">Mezcla de Precios</TableHead>
                         <TableHead className="min-w-[130px]">Clasificación</TableHead>
+                        <TableHead className="text-right whitespace-nowrap"><EtiquetaCosto>Margen %</EtiquetaCosto></TableHead>
+                        <TableHead className="text-right whitespace-nowrap"><EtiquetaCosto>Inventario al costo</EtiquetaCosto></TableHead>
                         <TableHead className="text-right min-w-[140px]">Inventario</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -681,6 +723,7 @@ export default function DesempenoProductosPage() {
                             <div className="font-semibold tabular-nums">
                               {(row.und_total ?? 0).toLocaleString()}
                             </div>
+                            <div className="text-xs text-muted-foreground tabular-nums">{fmtMillonesCosto(row.venta_neta)}</div>
                             <div className="flex items-center justify-end gap-2 text-[11px] text-muted-foreground mt-0.5">
                               <span className="flex items-center gap-0.5" title="Tiendas físicas">
                                 <Store className="h-3 w-3" />{(row.und_tiendas ?? 0).toLocaleString()}
@@ -709,6 +752,8 @@ export default function DesempenoProductosPage() {
                               {cleanClasificacion(row.clasificacion)}
                             </span>
                           </TableCell>
+                          <TableCell className={cn("text-right whitespace-nowrap font-semibold tabular-nums", colorMargenComercial(margenComercial(row.venta_neta_con_costo, row.costo_venta)))}>{fmtMargenComercial(margenComercial(row.venta_neta_con_costo, row.costo_venta))}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">{fmtMillonesCosto(row.costo_inventario)}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             <div className="font-semibold tabular-nums">
                               {(row.stock_venta_directa ?? 0).toLocaleString()}
@@ -729,7 +774,7 @@ export default function DesempenoProductosPage() {
                             </div>
                           </TableCell>
                         </TableRow>
-                        {expandedProduct === row.producto && <TableRow><TableCell colSpan={7} className="bg-muted/20">
+                        {expandedProduct === row.producto && <TableRow><TableCell colSpan={9} className="bg-muted/20">
                           <ProductSkuBreakdown product={row.producto} days={days} canal={canal} location={locationId} from={rangeFrom} to={rangeTo} />
                           <Button variant="link" size="sm" disabled={detalleCargando === row.producto} onClick={() => openDetalle(row)}>
                             {detalleCargando === row.producto ? "Cargando…" : "Ver detalle por tienda"}

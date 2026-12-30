@@ -74,8 +74,8 @@ const row = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const ARMINIA = row({ producto: "ARMINIA T-SHIRT MEN BLACK", venta_neta: 45145249 });
-const SALIX = row({ producto: "SALIX HOODIE MEN BLACK", venta_neta: 29701450, categoria: "HOODIE MEN" });
+const ARMINIA = row({ producto: "ARMINIA T-SHIRT MEN BLACK", venta_neta: 45145249, venta_neta_con_costo: 10000000, costo_venta: 4000000, costo_inventario: 12000000 });
+const SALIX = row({ producto: "SALIX HOODIE MEN BLACK", venta_neta: 29701450, categoria: "HOODIE MEN", venta_neta_con_costo: 30000000, costo_venta: 24000000, costo_inventario: 8000000 });
 
 const roots: Root[] = [];
 async function mount(rows: unknown[]) {
@@ -126,7 +126,7 @@ async function clickPdf(container: HTMLElement) {
 
 const pdfParams = () => h.pdf.mock.calls[0][0] as {
   rows: { producto: string; venta_neta: number | null }[];
-  kpis: { unidades: number; referencias: number; venta_neta: number };
+  kpis: { unidades: number; referencias: number; venta_neta: number; costo_venta: number; costo_inventario: number; venta_neta_con_costo: number; und_tiendas: number; und_outlets: number; und_digital: number };
 };
 
 afterEach(() => {
@@ -145,11 +145,21 @@ describe("Desempeño de Productos — venta neta", () => {
     expect(p.rows.map(r => r.venta_neta)).toEqual([45145249, 29701450]);
     expect(p.kpis.venta_neta).toBe(74846699);
     expect(p.kpis.referencias).toBe(2);
+    expect(p.kpis.costo_venta).toBe(28000000);
+    expect(p.kpis.venta_neta_con_costo).toBe(40000000);
+    expect(p.kpis.costo_inventario).toBe(20000000);
+    expect([p.kpis.und_tiendas, p.kpis.und_outlets, p.kpis.und_digital]).toEqual([218, 10, 8]);
   });
 
   it("shows the filtered net sales total on the units card", async () => {
     const container = await mount([ARMINIA, SALIX]);
     expect(container.textContent).toContain("$74,8M");
+    expect(container.textContent).toContain("$28,0M");
+    expect(container.textContent).toContain("30,0%");
+    expect(container.textContent).toContain("$20,0M");
+    const headers = [...container.querySelectorAll("th")].map((th) => th.textContent);
+    expect(headers.slice(-3)).toEqual(["Margen %ⓘ", "Inventario al costoⓘ", "Inventario"]);
+    expect(container.querySelector("tbody tr")?.textContent).toContain("60,0%");
   });
 
   it("keeps venta_neta when the universe is narrowed by the search box", async () => {
@@ -166,5 +176,7 @@ describe("Desempeño de Productos — venta neta", () => {
     const p = pdfParams();
     expect(p.rows.map(r => r.venta_neta)).toEqual([45145249]);
     expect(p.kpis.venta_neta).toBe(45145249);
+    expect(p.kpis.costo_venta).toBe(4000000);
+    expect(p.kpis.costo_inventario).toBe(12000000);
   });
 });
