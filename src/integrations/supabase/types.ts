@@ -9869,6 +9869,8 @@ export type Database = {
           bod_tiendas: number
           clasificacion: string
           cobertura_tallas_pct: number
+          costo_inventario: number
+          costo_venta: number
           dias_en_venta: number
           dist_mayoristas: number
           dist_online: number
@@ -9900,6 +9902,8 @@ export type Database = {
           und_rebajas: number
           und_vendidas: number
           und_vendidas_vida: number
+          venta_neta: number
+          venta_neta_con_costo: number
           wos: number
           wos_total: number
         }[]
