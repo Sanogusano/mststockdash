@@ -11679,6 +11679,8 @@ export type Database = {
           categoria: string
           clasificacion: string
           coleccion: string
+          costo_inventario: number
+          costo_venta: number
           foto: string
           pct_descuento: number
           pct_full_price: number
@@ -11698,6 +11700,7 @@ export type Database = {
           und_tiendas: number
           und_total: number
           venta_neta: number
+          venta_neta_con_costo: number
         }[]
       }
       reporte_ventas_diarias: {
